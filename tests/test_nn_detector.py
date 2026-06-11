@@ -1,4 +1,5 @@
 import ast
+import json
 from pathlib import Path
 
 import cv2
@@ -45,6 +46,12 @@ def test_export_loads_in_cv2_dnn_and_matches_torch(onnx_model):
     got = dnn.forward()
     assert got.shape == expected.shape
     assert float(np.abs(got - expected).max()) < 1e-3
+
+
+def test_export_writes_calibration_sidecar(onnx_model):
+    _, out = onnx_model
+    meta = json.loads(out.with_suffix(".json").read_text())
+    assert meta == {"conf_threshold": 0.5, "input_size": 448, "model": "heatmap"}
 
 
 def test_detect_player_nn_returns_detection_or_none(onnx_model):

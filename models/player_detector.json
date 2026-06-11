@@ -1,0 +1,5 @@
+{
+  "conf_threshold": 0.01673592161387205,
+  "input_size": 448,
+  "model": "heatmap"
+}

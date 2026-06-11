@@ -7,6 +7,7 @@ Usage: uv run python -m training.export_onnx --checkpoint training/runs/heatmap/
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import cv2
@@ -75,6 +76,13 @@ def export(checkpoint: str | Path, out: str | Path) -> float:
     )
     if diff > TOLERANCE:
         raise RuntimeError(f"cv2.dnn output differs from torch by {diff:.6f} (> {TOLERANCE})")
+    # Calibrated metadata travels with the artifact (consumed by tools/verify_server.py).
+    meta = {
+        "conf_threshold": float(ckpt.get("conf_threshold", 0.5)),
+        "input_size": size,
+        "model": ckpt["model"],
+    }
+    out.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n")
     return diff
 
 

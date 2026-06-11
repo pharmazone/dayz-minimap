@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DayZ player detection verify</title>
+<style>
+  :root { --bg:#15181d; --panel:#1e232b; --line:#2c333d; --fg:#dde3ea; --mut:#8b96a3;
+          --cyan:#23d3d3; --red:#e5484d; --amber:#f5a623; --green:#3dd68c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+         background:var(--bg); color:var(--fg); min-height:100vh; }
+  #app { max-width:1100px; margin:0 auto; padding:16px; }
+  h1 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--mut);
+       margin:0 0 12px; }
+  #drop { border:2px dashed var(--line); border-radius:8px; padding:28px; text-align:center;
+          color:var(--mut); cursor:pointer; background:var(--panel); }
+  #drop.over { border-color:var(--cyan); color:var(--cyan); }
+  #drop b { color:var(--fg); }
+  #result { display:flex; gap:16px; flex-wrap:wrap; align-items:center; padding:12px 0;
+            min-height:44px; }
+  .badge { padding:4px 10px; border-radius:5px; font-weight:600; color:#0c0f13; }
+  .badge.found { background:var(--green); }
+  .badge.absent { background:var(--red); color:#fff; }
+  .badge.busy { background:var(--amber); }
+  .kv span:first-child { color:var(--mut); margin-right:5px; }
+  #canvaswrap { line-height:0; }
+  #cv { max-width:100%; height:auto; border:1px solid var(--line); border-radius:6px;
+        display:none; }
+  .hint { color:var(--mut); padding-top:10px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>DayZ player detection verify</h1>
+  <div id="drop">Drop a minimap screenshot here or <b>click to choose a file</b></div>
+  <input type="file" id="file" accept="image/*" hidden>
+  <div id="result"></div>
+  <div id="canvaswrap"><canvas id="cv"></canvas></div>
+  <div class="hint">Cyan circle = predicted player position · amber arrow = facing.
+    Canvas is the image's native resolution, scaled to fit.</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const cv = $('#cv'), g = cv.getContext('2d');
+let img = null;   // current Image, kept to redraw under the overlay
+
+$('#drop').onclick = () => $('#file').click();
+$('#file').onchange = e => { if (e.target.files[0]) handle(e.target.files[0]); };
+$('#drop').ondragover = e => { e.preventDefault(); $('#drop').classList.add('over'); };
+$('#drop').ondragleave = () => $('#drop').classList.remove('over');
+$('#drop').ondrop = e => {
+  e.preventDefault(); $('#drop').classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f) handle(f);
+};
+
+async function handle(file) {
+  img = new Image();
+  img.src = URL.createObjectURL(file);
+  await img.decode();
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;   // native resolution
+  cv.style.display = 'block';
+  g.drawImage(img, 0, 0);
+  $('#result').innerHTML = '<span class="badge busy">detecting…</span>';
+
+  const fd = new FormData();
+  fd.append('file', file);
+  const t0 = performance.now();
+  let res;
+  try {
+    const r = await fetch('/detect', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    res = await r.json();
+  } catch (err) {
+    $('#result').innerHTML = `<span class="badge absent">request failed: ${err.message}</span>`;
+    return;
+  }
+  render(res, performance.now() - t0);
+}
+
+const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+
+function render(res, ms) {
+  const lat = kv('latency', Math.round(ms) + ' ms');
+  if (!res.present) {
+    $('#result').innerHTML =
+      '<span class="badge absent">no player detected (abstained)</span>' + lat;
+    return;
+  }
+  $('#result').innerHTML =
+    '<span class="badge found">player detected</span>' +
+    kv('conf', res.confidence.toFixed(3)) +
+    kv('bearing', Math.round(res.bearing_deg) + '°') +
+    kv('x,y', `${res.x}, ${res.y}`) + lat;
+  drawMarker(res);
+}
+
+function drawMarker(res) {
+  const r = 0.031 * Math.min(cv.width, cv.height) / 2;   // ~marker scale
+  const lw = Math.max(2, r / 5);
+  g.strokeStyle = '#23d3d3'; g.lineWidth = lw;
+  g.beginPath(); g.arc(res.x, res.y, r, 0, 7); g.stroke();
+  // facing arrow: image angle, 0 = +x, clockwise (canvas y points down)
+  const a = res.angle_image_deg * Math.PI / 180, L = r * 2.6;
+  const ex = res.x + Math.cos(a) * L, ey = res.y + Math.sin(a) * L;
+  g.strokeStyle = '#f5a623';
+  g.beginPath(); g.moveTo(res.x, res.y); g.lineTo(ex, ey); g.stroke();
+  g.beginPath(); g.arc(ex, ey, lw * 1.4, 0, 7); g.fillStyle = '#f5a623'; g.fill();
+}
+</script>
+</body>
+</html>
