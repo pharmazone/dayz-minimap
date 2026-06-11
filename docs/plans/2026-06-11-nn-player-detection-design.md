@@ -66,8 +66,11 @@ training/            # dev-only, never imported by src/dayz_minimap at runtime
 - Initial success bar (subject to change later): position error ≤ marker radius (~7 px),
   angle error ≤ 15°, on the grouped val split. The bar is a starting point, not a contract.
 
-## Out of scope (YAGNI)
+## Later phases (deferred, not rejected)
 
-- No heavy detection frameworks (YOLO/ultralytics/mmdet).
-- No replacement of the classical detector; the NN is additive.
-- No hyperparameter search beyond what is needed for a fair two-way comparison.
+To try after the two-way comparison lands:
+
+1. Heavy detection frameworks (YOLO/ultralytics/mmdet) as a third contender against the
+   in-house models.
+2. Replacement of the classical detector with the NN once it proves out on real usage.
+3. Hyperparameter search beyond what is needed for the initial fair comparison.
