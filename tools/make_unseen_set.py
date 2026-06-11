@@ -2,6 +2,7 @@
 
 Usage: uv run python tools/make_unseen_set.py [--n 40] [--out dataset_unseen]
        [--seed 42] [--data dataset] [--angle 45 | --angle random] [--splits val|all]
+       [--absent-only] [--copies 1]
 
 Training data only contains 90/180/270 rotations, so off-axis copies are geometry
 the model has never seen. ``--angle random`` draws a per-image angle uniformly from
@@ -11,7 +12,10 @@ The image is rotated about the canvas center on the same canvas; the four corner
 wedges the rotated content doesn't reach are filled with the original image's
 pixels at those coordinates. Samples whose rotated label would be unreliable
 (marker too close to a corner wedge, before or after rotation) are skipped rather
-than written.
+than written. ``--absent-only`` rotates player-absent originals instead: no label
+transform and no skip rules, just rotation + corner backfill. ``--copies N`` writes
+N rotations per source; with N > 1 names gain a ``c<copy>`` tag and random angles
+are seeded per copy.
 """
 import argparse
 import json
@@ -37,10 +41,10 @@ def rotation_matrix(w, h, angle=ROT_DEG):
     return cv2.getRotationMatrix2D(((w - 1) / 2, (h - 1) / 2), -angle, 1.0)
 
 
-def random_angle(seed, index):
+def random_angle(seed, index, copy=None):
     """Uniform in [5, 355] degrees, rejecting within 5 degrees of a multiple of 90.
-    Deterministic per (seed, image index)."""
-    rng = random.Random(f"{seed}:{index}")
+    Deterministic per (seed, image index) or per (seed, image index, copy)."""
+    rng = random.Random(f"{seed}:{index}" if copy is None else f"{seed}:{index}:{copy}")
     while True:
         a = rng.uniform(5.0, 355.0)
         if min(a % 90.0, 90.0 - a % 90.0) >= 5.0:
@@ -93,47 +97,59 @@ def main(argv=None):
     ap.add_argument("--angle", type=parse_angle, default=ROT_DEG,
                     help='clockwise rotation in degrees, or "random"')
     ap.add_argument("--splits", choices=("val", "all"), default="val")
+    ap.add_argument("--absent-only", action="store_true",
+                    help="rotate player-absent originals (no labels, no skip rules)")
+    ap.add_argument("--copies", type=int, default=1,
+                    help="rotations to write per source image")
     args = ap.parse_args(argv)
 
     samples = load_samples(args.data)
     _, val = split_samples(samples)
     val_paths = {s.path for s in val}
     pool = [s for s in (samples if args.splits == "all" else val)
-            if s.present and not Path(s.path).name.startswith(_ROT_PREFIXES)]
+            if s.present != args.absent_only
+            and not Path(s.path).name.startswith(_ROT_PREFIXES)]
     picks = (pool if args.n == 0
              else random.Random(args.seed).sample(pool, min(args.n, len(pool))))
 
     args.out.mkdir(parents=True, exist_ok=True)
     written = skipped = 0
     for i, s in enumerate(picks):
-        angle = random_angle(args.seed, i) if args.angle == "random" else args.angle
         img_path = Path(s.path)
         meta = json.loads(img_path.with_suffix(".json").read_text())
         image = cv2.imread(str(img_path))
         h, w = image.shape[:2]
-        M = rotation_matrix(w, h, angle)
-        out_img, mask = rotate_with_corner_fill(image, M)
-        marker_px = meta.get("marker_px") or 0.031 * min(w, h)
-        new_xy = safe_label(M, erode_mask(mask, marker_px),
-                            meta["player"]["x"], meta["player"]["y"])
-        if new_xy is None:
-            skipped += 1
-            continue
-        label = json.loads(json.dumps(meta))  # deep copy
-        name = f"{int(round(angle))}-{img_path.stem}.png"
-        label["image"] = name
-        p = label["player"]
-        p["x"], p["y"] = round(new_xy[0], 2), round(new_xy[1], 2)
-        if p.get("angle_deg") is not None:
-            p["angle_deg"] = (p["angle_deg"] + angle) % 360
-        label["source"] = "derived"
-        label["needs_review"] = False
-        label["source_image"] = img_path.name
-        label["rotation_deg"] = angle
-        label["split"] = "val" if s.path in val_paths else "train"
-        cv2.imwrite(str(args.out / name), out_img)
-        (args.out / name).with_suffix(".json").write_text(json.dumps(label))
-        written += 1
+        for c in range(args.copies):
+            if args.angle == "random":
+                angle = random_angle(args.seed, i, c if args.copies > 1 else None)
+            else:
+                angle = args.angle
+            M = rotation_matrix(w, h, angle)
+            out_img, mask = rotate_with_corner_fill(image, M)
+            label = json.loads(json.dumps(meta))  # deep copy
+            p = label["player"]
+            if args.absent_only:
+                p["present"], p["x"], p["y"], p["angle_deg"] = False, None, None, None
+            else:
+                marker_px = meta.get("marker_px") or 0.031 * min(w, h)
+                new_xy = safe_label(M, erode_mask(mask, marker_px), p["x"], p["y"])
+                if new_xy is None:
+                    skipped += 1
+                    continue
+                p["x"], p["y"] = round(new_xy[0], 2), round(new_xy[1], 2)
+                if p.get("angle_deg") is not None:
+                    p["angle_deg"] = (p["angle_deg"] + angle) % 360
+            tag = f"c{c}-" if args.copies > 1 else ""
+            name = f"{int(round(angle))}-{tag}{img_path.stem}.png"
+            label["image"] = name
+            label["source"] = "derived"
+            label["needs_review"] = False
+            label["source_image"] = img_path.name
+            label["rotation_deg"] = angle
+            label["split"] = "val" if s.path in val_paths else "train"
+            cv2.imwrite(str(args.out / name), out_img)
+            (args.out / name).with_suffix(".json").write_text(json.dumps(label))
+            written += 1
     print(f"written {written}, skipped {skipped}")
 
 

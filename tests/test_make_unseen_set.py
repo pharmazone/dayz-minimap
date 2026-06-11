@@ -254,6 +254,140 @@ def test_splits_all_covers_both_sides_and_tags_split(tmp_path):
     assert splits_seen == {"train", "val"}
 
 
+def _write_absent(d, name, size=100, confidence=0.0, corner=None):
+    img = np.full((size, size, 3), 60, np.uint8)
+    if corner is not None:
+        img[:8, :8] = corner
+    cv2.imwrite(str(d / f"{name}.png"), img)
+    (d / f"{name}.json").write_text(json.dumps({
+        "image": f"{name}.png", "width": size, "height": size, "marker_px": 14,
+        "player": {"present": False, "x": None, "y": None, "angle_deg": None,
+                   "confidence": confidence},
+        "source": "human", "needs_review": False, "note": "fixture"}))
+
+
+# ------------------------------------------------------------------ absent mode
+def test_absent_only_selects_only_absent_originals(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_sample(data, "pres_1", 60, 45)              # present: excluded
+    _write_absent(data, "abs_1")
+    _write_absent(data, "abs_2")
+    _write_absent(data, "90-abs_1")                    # rotated copy: not an original
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out),
+              "--absent-only", "--splits", "all"])
+
+    assert sorted(p.name for p in out.glob("*.png")) == ["45-abs_1.png", "45-abs_2.png"]
+
+
+def test_absent_sidecar_null_label_copied_confidence_and_meta(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_absent(data, "abs_1", confidence=0.3)
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out),
+              "--absent-only", "--splits", "all", "--angle", "33.3"])
+
+    side = json.loads((out / "33-abs_1.json").read_text())
+    assert side["image"] == "33-abs_1.png"
+    assert side["source"] == "derived"
+    assert side["source_image"] == "abs_1.png"
+    assert side["rotation_deg"] == 33.3
+    assert side["split"] == "val"
+    assert side["player"] == {"present": False, "x": None, "y": None,
+                              "angle_deg": None, "confidence": 0.3}
+
+
+def test_absent_mode_never_invokes_skip_rules_and_backfills_corners(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_absent(data, "abs_1", corner=(200, 10, 10))   # cyan-free corner content
+    out = tmp_path / "unseen"
+
+    def boom(*a, **k):
+        raise AssertionError("skip rules must not run in absent mode")
+    monkeypatch.setattr(mus, "safe_label", boom)
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out),
+              "--absent-only", "--splits", "all"])
+
+    rimg = cv2.imread(str(out / "45-abs_1.png"))
+    assert tuple(rimg[0, 0]) == (200, 10, 10)            # corner wedge from original
+
+
+def test_absent_mode_respects_val_split_default(tmp_path):
+    from training.dataset import load_samples, split_samples
+    data = tmp_path / "data"
+    data.mkdir()
+    for name in ["aaa_1", "aaa_2", "bbb_1", "bbb_2"]:
+        _write_absent(data, name)
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out), "--absent-only"])
+
+    _, val = split_samples(load_samples(data))
+    expected = sorted(f"45-{Path(s.path).stem}.png" for s in val)
+    assert len(expected) == 2                     # the split really held a session out
+    assert sorted(p.name for p in out.glob("*.png")) == expected
+
+
+# ----------------------------------------------------------------------- copies
+def test_copies_random_distinct_deterministic_angles_and_names(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_sample(data, "demo_1", 60, 45)
+    out1, out2 = tmp_path / "u1", tmp_path / "u2"
+
+    for out in (out1, out2):
+        mus.main(["--n", "0", "--data", str(data), "--out", str(out),
+                  "--angle", "random", "--copies", "3", "--seed", "9"])
+
+    names = sorted(p.name for p in out1.glob("*.json"))
+    assert len(names) == 3
+    assert names == sorted(p.name for p in out2.glob("*.json"))
+    angles = set()
+    for name in names:
+        side = json.loads((out1 / name).read_text())
+        a = side["rotation_deg"]
+        angles.add(a)
+        copy = int(name.split("-")[1][1:])        # "<deg>-c<copy>-demo_1.json"
+        assert name == f"{int(round(a))}-c{copy}-demo_1.json"
+        assert a == mus.random_angle(9, 0, copy)  # seeded f"{seed}:{index}:{copy}"
+        assert side == json.loads((out2 / name).read_text())
+    assert len(angles) == 3
+
+
+def test_copies_with_absent_mode_collision_free_names(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_absent(data, "abs_1")
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out),
+              "--absent-only", "--splits", "all", "--copies", "2"])
+
+    assert sorted(p.name for p in out.glob("*.png")) == \
+        ["45-c0-abs_1.png", "45-c1-abs_1.png"]
+
+
+def test_copies_one_keeps_legacy_naming_and_random_seeding(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_sample(data, "demo_1", 60, 45)
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out),
+              "--angle", "random", "--seed", "9"])
+
+    names = [p.name for p in out.glob("*.json")]
+    a = mus.random_angle(9, 0)                    # legacy f"{seed}:{index}" key
+    assert names == [f"{int(round(a))}-demo_1.json"]
+    assert json.loads((out / names[0]).read_text())["rotation_deg"] == a
+
+
 def test_random_angles_deterministic_and_named_by_rounded_angle(tmp_path):
     data = tmp_path / "data"
     data.mkdir()

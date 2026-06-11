@@ -7,6 +7,7 @@ from training.train import (
     angle_error_deg,
     calibrate_threshold,
     collect_eval_records,
+    extend_train_samples,
     parse_args,
     position_error_px,
     should_stop,
@@ -40,6 +41,48 @@ def test_parse_args_explicit_values():
     assert args.epochs == 2
     assert args.lr == 0.01
     assert args.limit == 8
+
+
+def test_parse_args_extra_data_defaults_empty():
+    assert parse_args(["--model", "heatmap"]).extra_data == []
+
+
+def test_parse_args_extra_data_accepts_one_and_many():
+    assert parse_args(["--model", "heatmap", "--extra-data", "hard_negatives"]).extra_data == [
+        "hard_negatives"
+    ]
+    args = parse_args(
+        ["--model", "heatmap", "--extra-data", "neg1", "--extra-data", "neg2"]
+    )
+    assert args.extra_data == ["neg1", "neg2"]
+
+
+def test_extend_train_samples_appends_in_dir_order():
+    calls = []
+
+    def load_fn(d):
+        calls.append(d)
+        return [f"{d}-a", f"{d}-b"]
+
+    train = ["t1", "t2"]
+    out = extend_train_samples(train, ["d1", "d2"], load_fn=load_fn)
+    assert out == ["t1", "t2", "d1-a", "d1-b", "d2-a", "d2-b"]
+    assert calls == ["d1", "d2"]
+    assert train == ["t1", "t2"]  # input list untouched
+
+
+def test_extend_train_samples_is_deterministic():
+    load_fn = lambda d: [f"{d}-x"]  # noqa: E731
+    first = extend_train_samples(["t"], ["a", "b"], load_fn=load_fn)
+    second = extend_train_samples(["t"], ["a", "b"], load_fn=load_fn)
+    assert first == second == ["t", "a-x", "b-x"]
+
+
+def test_extend_train_samples_no_dirs_unchanged():
+    out = extend_train_samples(
+        ["t1"], [], load_fn=lambda d: pytest.fail("must not load anything")
+    )
+    assert out == ["t1"]
 
 
 def test_parse_args_requires_model():

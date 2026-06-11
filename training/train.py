@@ -28,6 +28,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model", choices=["heatmap", "regression"], required=True)
     p.add_argument("--data", default="dataset")
+    p.add_argument("--extra-data", action="append", default=[])
     p.add_argument("--epochs", type=int, default=20)
     p.add_argument("--batch-size", type=int, default=32)
     p.add_argument("--lr", type=float, default=1e-3)
@@ -40,6 +41,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.out is None:
         args.out = f"training/runs/{args.model}"
     return args
+
+
+def extend_train_samples(train_samples: list, dirs: list[str], load_fn=None) -> list:
+    """Train samples plus extras loaded from each dir, in order. Val is never touched."""
+    load_fn = load_fn or dataset.load_samples
+    return list(train_samples) + [s for d in dirs for s in load_fn(d)]
 
 
 def angle_error_deg(a: float, b: float) -> float:
@@ -192,6 +199,13 @@ def main(argv: list[str] | None = None) -> None:
     device = pick_device(args.device)
     samples = dataset.load_samples(args.data)
     train_samples, val_samples = dataset.split_samples(samples)
+    if args.extra_data:
+        n_before = len(train_samples)
+        train_samples = extend_train_samples(train_samples, args.extra_data)
+        print(
+            f"extra train samples: {len(train_samples) - n_before} from {', '.join(args.extra_data)}",
+            flush=True,
+        )
     if args.limit > 0:
         train_samples = train_samples[: args.limit]
         val_samples = val_samples[: min(args.limit, len(val_samples))]
