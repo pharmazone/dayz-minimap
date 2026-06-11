@@ -1,0 +1,1 @@
+{"image": "90-1368.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 74, "y": 89, "angle_deg": 319.0, "confidence": 0.7}, "source": "human", "needs_review": false, "note": "helper merged disc with long tail streak; player is top solid disc, used its centroid", "source_image": "1368.png", "rotation_deg": 90}

@@ -1,0 +1,1 @@
+{"image": "90-1054.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 401, "y": 144, "angle_deg": 205.0, "confidence": 0.6}, "source": "human", "needs_review": false, "note": "two solid cyan discs (c0 fill0.8, c1 fill0.66); chose higher-fill c0 with brighter inner spot; ambiguous", "source_image": "1054.png", "rotation_deg": 90}

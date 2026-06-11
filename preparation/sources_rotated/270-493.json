@@ -1,0 +1,1 @@
+{"image": "270-493.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 386, "y": 164, "angle_deg": 209.0, "confidence": 0.7}, "source": "human", "needs_review": false, "note": "solid bright cyan disc (cand0) is player; cand1 is hollow ring+tail waypoint; arrow not resolvable", "source_image": "493.png", "rotation_deg": 270}

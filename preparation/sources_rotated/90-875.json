@@ -1,0 +1,1 @@
+{"image": "90-875.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 255, "y": 234, "angle_deg": 342.0, "confidence": 0.4}, "source": "human", "needs_review": false, "note": "only cyan marker; very faded on bright desert bg, saturated core with rightward tail, could be waypoint", "source_image": "875.png", "rotation_deg": 90}

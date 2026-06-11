@@ -40,6 +40,16 @@
   .readout b { color:var(--fg); font-weight:600; }
   .hint { color:var(--mut); padding:0 12px 12px; }
 
+  /* col 2: rotated training copies */
+  #rotstrip { display:flex; gap:8px; padding:0 12px 12px; }
+  .rot { flex:1 1 0; min-width:0; }
+  .rot a { position:relative; display:block; line-height:0; border:1px solid var(--line);
+           border-radius:4px; overflow:hidden; }
+  .rot img { display:block; width:100%; height:auto; image-rendering:pixelated; }
+  .rot canvas { position:absolute; left:0; top:0; pointer-events:none; }
+  .rot .cap { color:var(--mut); font-size:11px; padding-top:4px; }
+  .badge.stale { color:var(--amber); }
+
   /* col 3: approval */
   .panel { padding:12px; }
   .cmp { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
@@ -83,6 +93,7 @@
     <h2>Image &amp; detection</h2>
     <div id="stage"><div class="empty">Select an image from the queue.</div></div>
     <div class="readout" id="readout"></div>
+    <div id="rotstrip"></div>
     <div class="hint">Click the hero's center, then drag outward to set facing. Click again to move it.</div>
   </div>
   <div class="col" id="col3">
@@ -130,6 +141,7 @@ function setTab(t) {
 function clearDetail() {
   selStem = null; M = null; renderList();
   $('#stage').innerHTML = '<div class="empty">No images in this tab.</div>';
+  $('#rotstrip').innerHTML = '';
   $('#approval').innerHTML = '<div class="empty">No image loaded.</div>';
 }
 
@@ -161,6 +173,7 @@ function select(stem) {
         confidence: it.current.present ? it.current.confidence : 1.0 };
   loadImage(it);
   renderApproval(it);
+  loadRotations(it);
 }
 
 function loadImage(it) {
@@ -204,26 +217,93 @@ function bearing(dx, dy) {
   return Math.round((a + 360) % 360);
 }
 
-function draw() {
-  const ov = $('#ov'); if (!ov || !view) return;
-  const g = ov.getContext('2d'); g.clearRect(0,0,ov.width,ov.height);
-  if (!M.present || M.x == null) return;
-  const s = view.scale, cx = M.x*s, cy = M.y*s;
-  const it = byStem(selStem); if (!it) return;
-  const rad = Math.max(6, (it.marker_px||14)/2 * s);
-  // disc outline + crosshair
+// Shared marker painter: cyan disc outline + crosshair, amber facing line.
+function paintMarker(g, cx, cy, rad, angle) {
   g.strokeStyle = '#23d3d3'; g.lineWidth = 2;
   g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.stroke();
   g.beginPath(); g.moveTo(cx-rad-4,cy); g.lineTo(cx+rad+4,cy);
   g.moveTo(cx,cy-rad-4); g.lineTo(cx,cy+rad+4); g.strokeStyle='rgba(35,211,211,.5)'; g.stroke();
-  // facing arrow
-  if (M.angle != null) {
-    const b = M.angle * Math.PI/180, L = rad*2.4;
+  if (angle != null) {
+    const b = angle * Math.PI/180, L = rad*2.4;
     const ex = cx + Math.sin(b)*L, ey = cy - Math.cos(b)*L;
     g.strokeStyle = '#f5a623'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(cx,cy); g.lineTo(ex,ey); g.stroke();
     g.beginPath(); g.arc(ex,ey,3,0,7); g.fillStyle='#f5a623'; g.fill();
   }
+}
+
+function draw() {
+  const ov = $('#ov'); if (!ov || !view) return;
+  const g = ov.getContext('2d'); g.clearRect(0,0,ov.width,ov.height);
+  if (!M.present || M.x == null) return;
+  const it = byStem(selStem); if (!it) return;
+  const s = view.scale;
+  paintMarker(g, M.x*s, M.y*s, Math.max(6, (it.marker_px||14)/2 * s), M.angle);
+}
+
+// ----------------------------------------------------- rotated training copies
+// Expected rotated label, recomputed from the ORIGINAL sidecar (the same
+// formulas as tools/rotate_augment.py); w,h are the original image's size.
+function expectedRotation(p, rot, w, h) {
+  const e = rot === 90  ? { x: h-1-p.y, y: p.x }
+          : rot === 180 ? { x: w-1-p.x, y: h-1-p.y }
+          :               { x: p.y, y: w-1-p.x };
+  e.angle = p.angle_deg == null ? null : (p.angle_deg + rot) % 360;
+  return e;
+}
+
+function staleBadge(orig, r) {
+  const o = orig && orig.player;
+  if (!o || !o.present || o.x == null || o.y == null ||
+      orig.width == null || orig.height == null) return '';
+  const e = expectedRotation(o, r.rot, orig.width, orig.height);
+  const p = (r.sidecar && r.sidecar.player) || {};
+  if (p.present === true && p.x === e.x && p.y === e.y &&
+      (p.angle_deg ?? null) === e.angle) return '';
+  const fa = a => a == null ? '—' : a + '°';
+  const tip = `expected ${e.x},${e.y} ${fa(e.angle)} · stored ` +
+              (p.present ? `${p.x},${p.y} ${fa(p.angle_deg)}` : 'absent');
+  return ` <span class="badge stale" title="${esc(tip)}">stale</span>`;
+}
+
+function rotCaption(orig, r) {
+  const p = r.sidecar && r.sidecar.player;
+  const body = (p && p.present)
+    ? `${p.x},${p.y} · ${p.angle_deg == null ? '—' : p.angle_deg + '°'}`
+    : 'absent';
+  return `${r.rot}° · ${body}${staleBadge(orig, r)}`;
+}
+
+function drawRotThumb(img, ov, sc) {
+  ov.width = img.clientWidth; ov.height = img.clientHeight;
+  const p = sc && sc.player;
+  if (!p || !p.present || p.x == null) return;   // no overlay without a stored marker
+  const s = img.clientWidth / sc.width;
+  paintMarker(ov.getContext('2d'), p.x*s, p.y*s,
+              Math.max(3, (sc.marker_px||14)/2 * s), p.angle_deg);
+}
+
+async function loadRotations(it) {
+  const stem = it.stem;
+  $('#rotstrip').innerHTML = '';
+  let data;
+  try { data = await (await fetch(`/api/rotations/${stem}`)).json(); }
+  catch { return; }
+  if (stem !== selStem) return;                  // selection changed mid-flight
+  const rots = data.items || [];
+  if (!rots.length) return;
+  $('#rotstrip').innerHTML = rots.map((r, i) =>
+    `<div class="rot">
+       <a href="/api/image/${r.stem}" target="_blank">
+         <img id="rimg${i}" src="/api/image/${r.stem}" draggable="false"><canvas id="rov${i}"></canvas>
+       </a>
+       <div class="cap">${rotCaption(it.sidecar, r)}</div>
+     </div>`).join('');
+  rots.forEach((r, i) => {
+    const img = $(`#rimg${i}`);
+    const paint = () => { if (stem === selStem) drawRotThumb(img, $(`#rov${i}`), r.sidecar); };
+    img.complete && img.naturalWidth ? paint() : img.onload = paint;
+  });
 }
 
 function syncReadout() {

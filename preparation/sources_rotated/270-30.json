@@ -1,0 +1,1 @@
+{"image": "270-30.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 90, "y": 137, "angle_deg": 57.0, "confidence": 0.55}, "source": "human", "needs_review": false, "note": "two adjacent solid cyan discs (twin), picked highest-fill brightest one (0.91); separate hollow ring+tail waypoint below", "source_image": "30.png", "rotation_deg": 270}

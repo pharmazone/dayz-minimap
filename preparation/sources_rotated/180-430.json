@@ -1,0 +1,1 @@
+{"image": "180-430.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 335, "y": 426, "angle_deg": 245.0, "confidence": 0.7}, "source": "human", "needs_review": false, "note": "cand0 solid bright disc=player; cand1 merged/tailed=waypoint", "source_image": "430.png", "rotation_deg": 180}

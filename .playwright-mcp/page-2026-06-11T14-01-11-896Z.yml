@@ -1,0 +1,16 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - heading "Queue · 9 (0 pending, 9 reviewed, 0 postponed, 0 deleted)" [level=2] [ref=e4]
+    - generic [ref=e6]: No images in this tab.
+  - generic [ref=e7]:
+    - heading "Image & detection" [level=2] [ref=e8]
+    - generic [ref=e10]: No images in this tab.
+    - generic [ref=e12]: Click the hero's center, then drag outward to set facing. Click again to move it.
+  - generic [ref=e13]:
+    - generic [ref=e14]:
+      - button "Pending 0" [ref=e15] [cursor=pointer]
+      - button "Reviewed 9" [ref=e16] [cursor=pointer]
+      - button "Postponed 0" [ref=e17] [cursor=pointer]
+      - button "Deleted 0" [ref=e18] [cursor=pointer]
+    - heading "Approval" [level=2] [ref=e19]
+    - generic [ref=e21]: No image loaded.

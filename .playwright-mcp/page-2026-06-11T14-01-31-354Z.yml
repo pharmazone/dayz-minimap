@@ -1,0 +1,132 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - heading "Queue · 9 (0 pending, 9 reviewed, 0 postponed, 0 deleted)" [level=2] [ref=e4]
+    - generic [ref=e5]:
+      - generic [ref=e22] [cursor=pointer]:
+        - generic [ref=e25]:
+          - generic [ref=e26]: 180-088f8503-4c97-4519-97a2-614f9755c979_1479
+          - generic [ref=e27]: u=0.35 · conf 0.65 · human
+        - generic [ref=e28]: approved
+      - generic [ref=e29] [cursor=pointer]:
+        - generic [ref=e32]:
+          - generic [ref=e33]: 270-088f8503-4c97-4519-97a2-614f9755c979_1479
+          - generic [ref=e34]: u=0.35 · conf 0.65 · human
+        - generic [ref=e35]: approved
+      - generic [ref=e36] [cursor=pointer]:
+        - generic [ref=e39]:
+          - generic [ref=e40]: 90-088f8503-4c97-4519-97a2-614f9755c979_1479
+          - generic [ref=e41]: u=0.35 · conf 0.65 · human
+        - generic [ref=e42]: approved
+      - generic [ref=e43] [cursor=pointer]:
+        - generic [ref=e46]:
+          - generic [ref=e47]: 180-088f8503-4c97-4519-97a2-614f9755c979_1023
+          - generic [ref=e48]: u=0.15 · conf 0.85 · human
+        - generic [ref=e49]: approved
+      - generic [ref=e50] [cursor=pointer]:
+        - generic [ref=e53]:
+          - generic [ref=e54]: 270-088f8503-4c97-4519-97a2-614f9755c979_1023
+          - generic [ref=e55]: u=0.15 · conf 0.85 · human
+        - generic [ref=e56]: approved
+      - generic [ref=e57] [cursor=pointer]:
+        - generic [ref=e60]:
+          - generic [ref=e61]: 90-088f8503-4c97-4519-97a2-614f9755c979_1023
+          - generic [ref=e62]: u=0.15 · conf 0.85 · human
+        - generic [ref=e63]: approved
+      - generic [ref=e64] [cursor=pointer]:
+        - generic [ref=e66]:
+          - generic [ref=e67]: 180-566fb68f-3c48-4d8a-8272-f1bbc61782e6_3058
+          - generic [ref=e68]: u=0.00 · conf 1.00 · human
+        - generic [ref=e69]: approved
+      - generic [ref=e70] [cursor=pointer]:
+        - generic [ref=e72]:
+          - generic [ref=e73]: 270-566fb68f-3c48-4d8a-8272-f1bbc61782e6_3058
+          - generic [ref=e74]: u=0.00 · conf 1.00 · human
+        - generic [ref=e75]: approved
+      - generic [ref=e76] [cursor=pointer]:
+        - generic [ref=e78]:
+          - generic [ref=e79]: 90-566fb68f-3c48-4d8a-8272-f1bbc61782e6_3058
+          - generic [ref=e80]: u=0.00 · conf 1.00 · human
+        - generic [ref=e81]: approved
+  - generic [ref=e7]:
+    - heading "Image & detection" [level=2] [ref=e8]
+    - img [ref=e83]
+    - generic [ref=e11]:
+      - generic [ref=e85]: x 142
+      - generic [ref=e86]: y 349
+      - generic [ref=e87]: angle 170°
+      - generic [ref=e88]: conf 0.65
+    - generic [ref=e12]: Click the hero's center, then drag outward to set facing. Click again to move it.
+  - generic [ref=e13]:
+    - generic [ref=e14]:
+      - button "Pending 0" [ref=e89] [cursor=pointer]
+      - button "Reviewed 9" [ref=e90] [cursor=pointer]
+      - button "Postponed 0" [ref=e91] [cursor=pointer]
+      - button "Deleted 0" [ref=e92] [cursor=pointer]
+    - heading "Approval" [level=2] [ref=e19]
+    - generic [ref=e20]:
+      - generic [ref=e93]:
+        - generic [ref=e94]:
+          - heading "Detector (original)" [level=3] [ref=e95]
+          - generic [ref=e96]:
+            - generic [ref=e97]: result
+            - generic [ref=e98]: abstained
+        - generic [ref=e99]:
+          - heading "My detection" [level=3] [ref=e100]
+          - generic [ref=e101]:
+            - generic [ref=e102]:
+              - generic [ref=e103]: x,y
+              - generic [ref=e104]: 142, 349
+            - generic [ref=e105]:
+              - generic [ref=e106]: conf
+              - generic [ref=e107]: "0.65"
+            - generic [ref=e108]:
+              - generic [ref=e109]: angle
+              - generic [ref=e110]: 170°
+      - generic [ref=e111]:
+        - checkbox "hero present" [checked] [ref=e112]
+        - text: hero present
+      - generic [ref=e113]:
+        - text: conf
+        - slider "conf" [ref=e114]: "0.65"
+      - textbox "note (optional)" [ref=e115]: solid disc with upward arrow merged with hollow ring below; refined to disc center
+      - generic [ref=e116]:
+        - button "✓ Approve as marker (A)" [ref=e117] [cursor=pointer]
+        - button "∅ Hero is absent (X)" [ref=e118] [cursor=pointer]
+        - button "✗ Drop from dataset (D)" [ref=e119] [cursor=pointer]
+        - button "⤓ Postpone (P)" [ref=e120] [cursor=pointer]
+      - generic [ref=e121]: A approve · X absent · D drop · P postpone · J/K next/prev
+      - generic [ref=e122]:
+        - heading "Existing metadata" [level=3] [ref=e123]
+        - generic [ref=e124]:
+          - generic [ref=e125]: source
+          - generic [ref=e126]: human
+        - generic [ref=e127]:
+          - generic [ref=e128]: needs_review
+          - generic [ref=e129]: "false"
+        - generic [ref=e130]:
+          - generic [ref=e131]: present
+          - generic [ref=e132]: "true"
+        - generic [ref=e133]:
+          - generic [ref=e134]: x
+          - generic [ref=e135]: "142"
+        - generic [ref=e136]:
+          - generic [ref=e137]: "y"
+          - generic [ref=e138]: "349"
+        - generic [ref=e139]:
+          - generic [ref=e140]: angle_deg
+          - generic [ref=e141]: "170"
+        - generic [ref=e142]:
+          - generic [ref=e143]: confidence
+          - generic [ref=e144]: "0.65"
+        - generic [ref=e145]:
+          - generic [ref=e146]: marker_px
+          - generic [ref=e147]: "14.5"
+        - generic [ref=e148]:
+          - generic [ref=e149]: size
+          - generic [ref=e150]: 467×467
+        - generic [ref=e151]:
+          - generic [ref=e152]: image
+          - generic [ref=e153]: 180-088f8503-4c97-4519-97a2-614f9755c979_1479.png
+        - generic [ref=e154]:
+          - generic [ref=e155]: note
+          - generic [ref=e156]: solid disc with upward arrow merged with hollow ring below; refined to disc center

@@ -60,18 +60,30 @@ the real markers — it is the contract the detector is calibrated against.
   node) that fans out vision agents in batches over `sources/` to write the sidecars.
 - `tools/verify_labels.py` tiles labeled markers into a montage for at-a-glance human verification.
 - `tools/zoom_crop.py` — quick nearest-neighbor zoom of an image region for manual inspection.
+- `tools/rotate_augment.py` — data augmentation: rotates a labeled PNG by 90/180/270 **clockwise**
+  and writes `<rot>-<stem>.png/.json` with recalculated `x/y/angle_deg` (bearing just gains `rot`)
+  plus `source_image`/`rotation_deg` meta fields. Default output `sources_rotated/`.
+- `training_set/` is the live dataset the model trains on: the originals **plus** their three
+  rotated copies side by side. Rotated copies are derived data — regenerate them from the original
+  rather than editing them directly.
 
 **HITL review web app** (`tools/review_server.py` + `tools/review_ui.html`) — a local
-human-in-the-loop tool to verify/correct labels. FastAPI backend (dev-only deps) + a single
-vanilla-JS page (no npm). Three columns: (1) queue sorted by **uncertainty** — detector
-abstentions first, then ascending confidence; (2) the minimap with the marker overlay — click the
-hero's center, drag outward to set facing; (3) approve / drop / postpone. All ranking and
-sidecar-write logic lives in `tools/review_core.py` (framework-free, unit-tested in
+human-in-the-loop tool to verify/correct labels, pointed at **`training_set/`**. FastAPI backend
+(dev-only deps) + a single vanilla-JS page (no npm). Three columns: (1) queue sorted by
+**uncertainty** — detector abstentions first, then ascending confidence; only originals are queue
+items, the `<rot>-` rotated copies are excluded; (2) the minimap with the marker overlay — click
+the hero's center, drag outward to set facing — plus a **linked strip** of the image's rotated
+copies, each drawn with its own sidecar marker and an amber `stale` badge when a rotated label no
+longer matches the transform of the original's label; (3) approve / drop / postpone. All ranking
+and sidecar-write logic lives in `tools/review_core.py` (framework-free, unit-tested in
 `tests/test_review_core.py`). Detector results are cached to `tools/review_cache.json` (first
-queue load runs `detect_player` over all images, ~7s; then instant); postponed images persist to
-`tools/review_state.json` (both gitignored). Approving writes a `source="human"` sidecar; only
-those count as reviewed (existing `vision`/`manual_estimate` sidecars are pre-filled suggestions).
-Dropping **moves** the PNG to `sources/dropped/` (non-destructive) and records `present=false`.
+queue load runs `detect_player` over all originals, then instant; gitignored). Approving writes
+a `source="human"` sidecar; only those count as reviewed (existing `vision`/`manual_estimate`
+sidecars are pre-filled suggestions). Approving does **not** rewrite the rotated copies' sidecars —
+the stale badge is what surfaces the drift. Dropping **moves** the PNG to `training_set/dropped/`
+(non-destructive) and records `present=false`. Postponing **moves** the PNG + sidecar to
+`sources_postponed/` at the repo root (the directory is the postpone state — there is no state
+file); approving or dropping a postponed image moves it back first.
 `tests/` are importable across `tools/` via the root `conftest.py`.
 
 Note the two cyan filters differ on purpose: the detector's is **tight** (precision, to avoid false

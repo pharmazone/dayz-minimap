@@ -4,9 +4,11 @@ Run from the project root:
     uv run python tools/review_server.py
 then open http://127.0.0.1:9000
 
-The detector is run once per image and cached to tools/review_cache.json (the
-first /api/queue call over the full 1286-image set takes a minute; later calls
-are instant). Postponed images persist to tools/review_state.json.
+Reviews the training_set/ folder: originals appear in the queue, their derived
+<rot>-<stem> rotated copies only in the linked strip. The detector is run once
+per original and cached to tools/review_cache.json (the first /api/queue call
+over the full set takes a minute; later calls are instant). Postponed images
+are moved to sources_postponed/.
 """
 from __future__ import annotations
 
@@ -28,7 +30,6 @@ UI = Path(__file__).resolve().parent / "review_ui.html"
 
 # In-memory state, loaded once and flushed to disk on every mutation.
 CACHE = rc.load_cache()
-POSTPONED = rc.load_postponed()
 
 
 class LabelPayload(BaseModel):
@@ -47,7 +48,7 @@ def index() -> str:
 
 @app.get("/api/queue")
 def queue():
-    items = rc.build_queue(CACHE, POSTPONED)
+    items = rc.build_queue(CACHE)
     rc.save_cache(CACHE)   # persist any freshly-computed detections
     counts = {}
     for it in items:
@@ -57,30 +58,33 @@ def queue():
 
 @app.get("/api/image/{stem}")
 def image(stem: str):
-    for png in (rc.SRC / f"{stem}.png", rc.DROPPED / f"{stem}.png"):
+    for png in (rc.SRC / f"{stem}.png", rc.DROPPED / f"{stem}.png",
+                rc.POSTPONED / f"{stem}.png", rc.ROTATED / f"{stem}.png"):
         if png.exists():
             return FileResponse(png)
     raise HTTPException(404, "image not found")
 
 
+@app.get("/api/rotations/{stem}")
+def rotations(stem: str):
+    return {"items": rc.rotations_of(stem)}
+
+
 @app.post("/api/approve/{stem}")
 def approve(stem: str, payload: LabelPayload):
-    sidecar = rc.save_label(stem, payload.model_dump(), CACHE, POSTPONED)
-    rc.save_postponed(POSTPONED)
+    sidecar = rc.save_label(stem, payload.model_dump(), CACHE)
     return {"ok": True, "sidecar": sidecar}
 
 
 @app.post("/api/drop/{stem}")
 def drop(stem: str):
-    sidecar = rc.drop_image(stem, CACHE, POSTPONED)
-    rc.save_postponed(POSTPONED)
+    sidecar = rc.drop_image(stem, CACHE)
     return {"ok": True, "sidecar": sidecar}
 
 
 @app.post("/api/postpone/{stem}")
 def postpone(stem: str):
-    rc.postpone(stem, POSTPONED)
-    rc.save_postponed(POSTPONED)
+    rc.postpone(stem)
     return {"ok": True}
 
 

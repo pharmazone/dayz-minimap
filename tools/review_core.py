@@ -15,10 +15,19 @@ import cv2
 from dayz_minimap.detector import detect_player, expected_marker_px
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "sources"
+SRC = ROOT / "training_set"                    # the live dataset: originals + rotated copies
 DROPPED = SRC / "dropped"
+POSTPONED = ROOT / "sources_postponed"         # postponed images live here, outside the dataset
+ROTATED = SRC                                  # augmented copies <rot>-<stem>.png/.json live beside originals
 CACHE = ROOT / "tools" / "review_cache.json"   # auto-detection cache (slow to recompute)
-STATE = ROOT / "tools" / "review_state.json"   # postponed set
+
+# Rotated copies are derived data: they are linked to their original in the UI
+# (rotations_of) but never appear in the queue as items of their own.
+_ROT_PREFIXES = ("90-", "180-", "270-")
+
+
+def _is_rotated(stem: str) -> bool:
+    return stem.startswith(_ROT_PREFIXES)
 
 
 # ---------------------------------------------------------------- json helpers
@@ -35,6 +44,19 @@ def _save_json(path: Path, data) -> None:
 
 def read_sidecar(stem: str) -> dict | None:
     return _load_json(SRC / f"{stem}.json", None)
+
+
+def rotations_of(stem: str) -> list[dict]:
+    """The rotated copies of `stem` that exist in ROTATED (beside the originals
+    in the training set). Each entry carries its parsed sidecar (None if
+    missing/corrupt)."""
+    out = []
+    for rot in (90, 180, 270):
+        rstem = f"{rot}-{stem}"
+        if (ROTATED / f"{rstem}.png").exists():
+            out.append({"rot": rot, "stem": rstem,
+                        "sidecar": _load_json(ROTATED / f"{rstem}.json", None)})
+    return out
 
 
 # --------------------------------------------------------------- auto-detection
@@ -65,17 +87,16 @@ def auto_detect(stem: str, cache: dict, base: Path | None = None) -> dict:
 
 # ------------------------------------------------------------------ queue logic
 def list_stems() -> list[str]:
-    """Top-level PNG stems in sources/ (dropped/ subdir is excluded)."""
-    return sorted(p.stem for p in SRC.glob("*.png"))
+    """Top-level original PNG stems in SRC (dropped/ subdir and derived
+    rotated copies are excluded)."""
+    return sorted(p.stem for p in SRC.glob("*.png") if not _is_rotated(p.stem))
 
 
-def status_of(stem: str, sidecar: dict | None, postponed: set[str]) -> str:
+def status_of(stem: str, sidecar: dict | None) -> str:
     if sidecar is not None and sidecar.get("source") == "dropped":
         return "dropped"
     if sidecar is not None and sidecar.get("source") == "human":
         return "approved"
-    if stem in postponed:
-        return "postponed"
     return "pending"   # no sidecar, or an unverified vision/manual suggestion
 
 
@@ -91,21 +112,29 @@ _STATUS_RANK = {"pending": 0, "postponed": 1, "approved": 2, "dropped": 3}
 
 
 def _all_records() -> list[tuple[str, Path]]:
-    """(stem, base_dir) for every image: live ones in sources/, dropped ones in
-    sources/dropped/. The top-level glob is non-recursive so the two don't mix."""
-    recs = [(p.stem, SRC) for p in sorted(SRC.glob("*.png"))]
-    if DROPPED.exists():
-        recs += [(p.stem, DROPPED) for p in sorted(DROPPED.glob("*.png"))]
+    """(stem, base_dir) for every reviewable image: live originals in SRC,
+    dropped ones in SRC/dropped/, postponed ones in sources_postponed/. The
+    top-level glob is non-recursive so the three don't mix; rotated copies are
+    derived data and stay out of the queue."""
+    recs = [(p.stem, SRC) for p in sorted(SRC.glob("*.png")) if not _is_rotated(p.stem)]
+    for extra in (DROPPED, POSTPONED):
+        if extra.exists():
+            recs += [(p.stem, extra) for p in sorted(extra.glob("*.png"))]
     return recs
 
 
-def build_queue(cache: dict, postponed: set[str]) -> list[dict]:
+def build_queue(cache: dict) -> list[dict]:
     """Build the full queue across all statuses (the frontend filters by tab),
     most-uncertain pending items first; reviewed/postponed/dropped sink below."""
     items = []
     for stem, base in _all_records():
         sidecar = _load_json(base / f"{stem}.json", None)
-        status = "dropped" if base == DROPPED else status_of(stem, sidecar, postponed)
+        if base == DROPPED:
+            status = "dropped"
+        elif base == POSTPONED:
+            status = "postponed"
+        else:
+            status = status_of(stem, sidecar)
         auto = auto_detect(stem, cache, base)
         current = _current_detection(sidecar, auto)
         items.append({
@@ -158,16 +187,17 @@ def build_label(stem: str, payload: dict, auto: dict) -> dict:
     }
 
 
-def save_label(stem: str, payload: dict, cache: dict, postponed: set[str]) -> dict:
+def save_label(stem: str, payload: dict, cache: dict) -> dict:
+    _restore_postponed(stem)
     sidecar = build_label(stem, payload, auto_detect(stem, cache))
     _save_json(SRC / f"{stem}.json", sidecar)
-    postponed.discard(stem)
     return sidecar
 
 
-def drop_image(stem: str, cache: dict, postponed: set[str]) -> dict:
+def drop_image(stem: str, cache: dict) -> dict:
     """Move the PNG into sources/dropped/ and record a present=false sidecar
     beside it. Non-destructive: nothing is deleted, the move is reversible."""
+    _restore_postponed(stem)
     DROPPED.mkdir(exist_ok=True)
     png = SRC / f"{stem}.png"
     if png.exists():
@@ -182,12 +212,27 @@ def drop_image(stem: str, cache: dict, postponed: set[str]) -> dict:
     _save_json(DROPPED / f"{stem}.json", sidecar)
     # remove any stale sidecar left in sources/
     (SRC / f"{stem}.json").unlink(missing_ok=True)
-    postponed.discard(stem)
     return sidecar
 
 
-def postpone(stem: str, postponed: set[str]) -> None:
-    postponed.add(stem)
+def postpone(stem: str) -> None:
+    """Move the PNG (and any sidecar) out of sources/ into sources_postponed/.
+    The directory itself is the postpone state; reversible like dropping."""
+    POSTPONED.mkdir(exist_ok=True)
+    _move_pair(stem, SRC, POSTPONED)
+
+
+def _restore_postponed(stem: str) -> None:
+    """If `stem` was postponed, bring its files back into sources/ so the
+    normal approve/drop path applies."""
+    _move_pair(stem, POSTPONED, SRC)
+
+
+def _move_pair(stem: str, src_dir: Path, dst_dir: Path) -> None:
+    for ext in ("png", "json"):
+        f = src_dir / f"{stem}.{ext}"
+        if f.exists():
+            shutil.move(str(f), str(dst_dir / f.name))
 
 
 # ---------------------------------------------------------------- persistence
@@ -197,11 +242,3 @@ def load_cache() -> dict:
 
 def save_cache(cache: dict) -> None:
     _save_json(CACHE, cache)
-
-
-def load_postponed() -> set[str]:
-    return set(_load_json(STATE, {}).get("postponed", []))
-
-
-def save_postponed(postponed: set[str]) -> None:
-    _save_json(STATE, {"postponed": sorted(postponed)})

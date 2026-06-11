@@ -11,4 +11,3 @@ wheels/
 
 # Review tool runtime state (generated)
 tools/review_cache.json
-tools/review_state.json

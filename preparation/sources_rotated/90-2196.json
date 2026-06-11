@@ -1,0 +1,1 @@
+{"image": "90-2196.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 206, "y": 101, "angle_deg": 285.0, "confidence": 0.35}, "source": "human", "needs_review": false, "note": "blurry; two solid cyan blobs joined by tail; picked brightest core, ambiguous vs waypoint", "source_image": "2196.png", "rotation_deg": 90}

@@ -1,0 +1,1 @@
+{"image": "270-429.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 52, "y": 379, "angle_deg": 32.0, "confidence": 0.6}, "source": "human", "needs_review": false, "note": "cand0 solid bright disc=player; cand1 hollow-ish ring=waypoint; cand2 has white label text", "source_image": "429.png", "rotation_deg": 270}
