@@ -11,3 +11,6 @@ wheels/
 
 # Review tool runtime state (generated)
 tools/review_cache.json
+
+# Training run artifacts (checkpoints, metrics)
+training/runs/
