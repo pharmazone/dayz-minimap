@@ -25,6 +25,44 @@ def test_render_target_peak_and_absent_rows():
     assert float(t[1].abs().sum()) == 0.0
 
 
+def test_render_target_exact_one_at_nearest_center_pixel():
+    # off-grid center: continuous gaussian max is <1.0, the focal-loss positive
+    # pixel must still be exactly 1.0
+    xy = torch.tensor([[0.4, 0.6], [0.3, 0.3]])
+    present = torch.tensor([1.0, 0.0])
+    t = render_target(xy, present, out_size=112, sigma=2.0)
+    px, py = round(0.4 * 112), round(0.6 * 112)
+    assert float(t[0, 0, py, px]) == 1.0
+    assert float(t[1].abs().sum()) == 0.0
+
+
+def test_heatmap_loss_prefers_true_peak_over_uniform_low():
+    xy = torch.tensor([[0.4, 0.6]])
+    present = torch.tensor([1.0])
+    batch = {"xy": xy, "present": present, "sincos": torch.tensor([[0.6, 0.8]])}
+    g = render_target(xy, present, out_size=112, sigma=2.0)
+    good = torch.zeros(1, 3, 112, 112)
+    good[:, 0:1] = g * 12.0 - 6.0  # high logit at the peak, low elsewhere
+    good[:, 1] = 0.6
+    good[:, 2] = 0.8
+    bad = good.clone()
+    bad[:, 0] = -4.0  # uniform low map
+    assert float(heatmap_loss(good, batch)) < float(heatmap_loss(bad, batch))
+
+
+def test_heatmap_loss_absent_only_batch_finite():
+    pred = torch.randn(2, 3, 32, 32, requires_grad=True)
+    batch = {
+        "xy": torch.zeros(2, 2),
+        "present": torch.zeros(2),
+        "sincos": torch.zeros(2, 2),
+    }
+    loss = heatmap_loss(pred, batch)
+    assert torch.isfinite(loss)
+    loss.backward()
+    assert torch.isfinite(pred.grad).all()
+
+
 def test_heatmap_loss_finite_and_backward():
     pred = torch.randn(2, 3, 112, 112, requires_grad=True)
     batch = {

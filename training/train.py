@@ -87,6 +87,29 @@ def summarize(records: list[dict]) -> dict:
     }
 
 
+def calibrate_threshold(records: list[dict], default: float = 0.5) -> float:
+    """Presence threshold maximizing F1 on eval records (gt_present vs confidence >= thr).
+
+    Candidates are midpoints between adjacent distinct confidences; ties pick the
+    middle tied candidate. Falls back to `default` when records can't separate.
+    """
+    confs = sorted({float(r["confidence"]) for r in records})
+    candidates = [(a + b) / 2.0 for a, b in zip(confs, confs[1:])]
+    if not candidates or not any(r["gt_present"] for r in records):
+        return default
+
+    def f1(thr: float) -> float:
+        tp = sum(1 for r in records if r["gt_present"] and r["confidence"] >= thr)
+        fp = sum(1 for r in records if not r["gt_present"] and r["confidence"] >= thr)
+        fn = sum(1 for r in records if r["gt_present"] and r["confidence"] < thr)
+        return 2 * tp / (2 * tp + fp + fn)
+
+    scores = [f1(c) for c in candidates]
+    best = max(scores)
+    tied = [c for c, s in zip(candidates, scores) if s == best]
+    return tied[len(tied) // 2]
+
+
 # --- torch wiring ---
 
 
@@ -139,6 +162,7 @@ def collect_eval_records(model, decode_fn, loader, device, conf_threshold) -> li
             rec = {
                 "gt_present": gt_present,
                 "pred_present": bool(det["present"]),
+                "confidence": float(det["confidence"]),
                 "pos_err": None,
                 "ang_err": None,
             }
@@ -205,7 +229,11 @@ def main(argv: list[str] | None = None) -> None:
         t0 = time.time()
         train_loss = run_train_epoch(model, train_loader, loss_fn, optimizer, device)
         scheduler.step()
-        m = summarize(collect_eval_records(model, decode_fn, val_loader, device, CONF_THRESHOLD))
+        records = collect_eval_records(model, decode_fn, val_loader, device, CONF_THRESHOLD)
+        thr = calibrate_threshold(records)
+        for r in records:
+            r["pred_present"] = r["confidence"] >= thr
+        m = summarize(records)
         val_errors.append(m["median_pos_err_px"])
 
         if m["median_pos_err_px"] < best_err:
@@ -215,7 +243,7 @@ def main(argv: list[str] | None = None) -> None:
                     "state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
                     "model": args.model,
                     "input_size": INPUT_SIZE,
-                    "conf_threshold": CONF_THRESHOLD,
+                    "conf_threshold": thr,
                 },
                 out_dir / "best.pt",
             )
@@ -238,7 +266,7 @@ def main(argv: list[str] | None = None) -> None:
             f"epoch {epoch:02d}/{args.epochs} loss {train_loss:.4f} "
             f"val_pos {m['median_pos_err_px']:.2f}px val_angle {m['median_angle_err_deg']:.2f}deg "
             f"prec {m['presence_precision']:.3f} rec {m['presence_recall']:.3f} "
-            f"({row['time_sec']:.0f}s)",
+            f"thr {thr:.3f} ({row['time_sec']:.0f}s)",
             flush=True,
         )
         if should_stop(val_errors, args.patience):

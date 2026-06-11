@@ -1,9 +1,12 @@
-"""Unit tests for the pure helpers in training.train — no models, no dataset dir."""
+"""Unit tests for training.train helpers and the calibrate CLI — no dataset dir."""
 
 import pytest
+import torch
 
 from training.train import (
     angle_error_deg,
+    calibrate_threshold,
+    collect_eval_records,
     parse_args,
     position_error_px,
     should_stop,
@@ -113,3 +116,126 @@ def test_summarize_empty_records():
     assert m["presence_precision"] == 0.0
     assert m["presence_recall"] == 0.0
     assert m["abstain_rate_present"] == 0.0
+
+
+# --- threshold calibration ---
+
+
+def _rec(present: bool, conf: float) -> dict:
+    return {
+        "gt_present": present,
+        "pred_present": False,
+        "pos_err": None,
+        "ang_err": None,
+        "confidence": conf,
+    }
+
+
+def test_calibrate_threshold_clean_gap_separates_perfectly():
+    # present 0.07-0.14 vs absent 0.007-0.013: the real BCE confidence regime
+    records = [_rec(True, c) for c in (0.07, 0.10, 0.14)] + [
+        _rec(False, c) for c in (0.007, 0.010, 0.013)
+    ]
+    thr = calibrate_threshold(records)
+    assert 0.013 < thr < 0.07
+    assert all((r["confidence"] >= thr) == r["gt_present"] for r in records)  # F1 = 1
+
+
+def test_calibrate_threshold_overlap_picks_max_f1():
+    # candidates 0.45/0.525/0.575/0.7 score F1 4/7, 4/6, 4/5, 2/4 -> 0.575 wins
+    records = [_rec(True, c) for c in (0.4, 0.6, 0.8)] + [
+        _rec(False, c) for c in (0.5, 0.55)
+    ]
+    assert calibrate_threshold(records) == pytest.approx(0.575)
+
+
+def test_calibrate_threshold_tie_picks_middle_candidate():
+    # candidates 0.3/0.7 both score F1 2/3 -> genuine tie; tied[len//2] is 0.7
+    records = [_rec(True, 0.5), _rec(True, 0.9)] + [
+        _rec(False, c) for c in (0.1, 0.5, 0.5)
+    ]
+    assert calibrate_threshold(records) == pytest.approx(0.7)
+
+
+def test_calibrate_threshold_degenerate_returns_default():
+    assert calibrate_threshold([]) == 0.5
+    assert calibrate_threshold([], default=0.3) == 0.3
+    # no gt_present record
+    assert calibrate_threshold([_rec(False, 0.1), _rec(False, 0.9)]) == 0.5
+    # no candidates: every confidence identical
+    assert calibrate_threshold([_rec(True, 0.2), _rec(False, 0.2)]) == 0.5
+
+
+class _StubModel:
+    def eval(self):
+        pass
+
+    def __call__(self, x):
+        return torch.zeros(x.shape[0], 1, 4, 4)
+
+
+def test_collect_eval_records_carries_confidence():
+    batch = {
+        "image": torch.zeros(2, 3, 8, 8),
+        "present": torch.tensor([1.0, 0.0]),
+        "xy": torch.tensor([[0.5, 0.5], [0.0, 0.0]]),
+        "sincos": torch.tensor([[0.0, 1.0], [0.0, 0.0]]),
+        "orig_w": torch.tensor([100, 100]),
+        "orig_h": torch.tensor([100, 100]),
+    }
+
+    def decode_fn(pred, thr):
+        return [
+            {"present": True, "xy_norm": (0.5, 0.5), "bearing_deg": 0.0, "confidence": 0.12},
+            {"present": False, "xy_norm": (0.1, 0.1), "bearing_deg": 0.0, "confidence": 0.01},
+        ]
+
+    records = collect_eval_records(_StubModel(), decode_fn, [batch], torch.device("cpu"), 0.5)
+    assert [r["confidence"] for r in records] == [0.12, 0.01]
+
+
+# --- calibrate CLI (tiny random HeatmapNet checkpoint, monkeypatched records, cpu) ---
+
+
+def test_calibrate_parse_args_defaults():
+    from training import calibrate
+
+    args = calibrate.parse_args(["--checkpoint", "x.pt"])
+    assert args.checkpoint == "x.pt"
+    assert args.data == "dataset"
+    assert args.device == "cpu"
+    with pytest.raises(SystemExit):
+        calibrate.parse_args([])
+
+
+def test_calibrate_cli_rewrites_checkpoint_in_place(tmp_path, monkeypatch):
+    from training import calibrate, model_heatmap
+
+    net = model_heatmap.HeatmapNet()
+    ckpt_path = tmp_path / "best.pt"
+    torch.save(
+        {
+            "state_dict": net.state_dict(),
+            "model": "heatmap",
+            "input_size": 448,
+            "conf_threshold": 0.5,
+            "extra": "keep-me",
+        },
+        ckpt_path,
+    )
+
+    records = [_rec(True, c) for c in (0.07, 0.10, 0.14)] + [
+        _rec(False, c) for c in (0.007, 0.010, 0.013)
+    ]
+    monkeypatch.setattr(calibrate, "collect_eval_records", lambda *a, **k: records)
+    monkeypatch.setattr(calibrate.dataset, "load_samples", lambda d: [])
+    monkeypatch.setattr(calibrate.dataset, "split_samples", lambda s: ([], []))
+
+    calibrate.main(["--checkpoint", str(ckpt_path), "--data", "unused"])
+
+    ckpt = torch.load(ckpt_path, map_location="cpu")
+    assert 0.013 < ckpt["conf_threshold"] < 0.07  # calibrated, inside the gap
+    assert ckpt["model"] == "heatmap"
+    assert ckpt["input_size"] == 448
+    assert ckpt["extra"] == "keep-me"
+    assert ckpt["state_dict"].keys() == net.state_dict().keys()

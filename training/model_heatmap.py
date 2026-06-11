@@ -8,7 +8,6 @@ read the ONNX export.
 import math
 
 import torch
-import torch.nn.functional as F
 from torch import nn
 
 
@@ -61,6 +60,11 @@ def render_target(
     cy = (xy_norm[:, 1] * out_size).view(-1, 1, 1)
     d2 = (gx.unsqueeze(0) - cx) ** 2 + (gy.unsqueeze(0) - cy) ** 2
     g = torch.exp(-d2 / (2.0 * sigma * sigma))
+    # focal-loss positives require an exact 1.0 at the nearest-center pixel
+    idx = torch.arange(g.shape[0], device=g.device)
+    ix = cx.view(-1).round().long().clamp(0, out_size - 1)
+    iy = cy.view(-1).round().long().clamp(0, out_size - 1)
+    g[idx, iy, ix] = 1.0
     g = g * present.view(-1, 1, 1)
     return g.unsqueeze(1)
 
@@ -71,13 +75,18 @@ def heatmap_loss(pred: torch.Tensor, batch: dict) -> torch.Tensor:
         batch["present"].to(pred.device),
         out_size=pred.shape[-1],
     )
-    bce = F.binary_cross_entropy_with_logits(pred[:, 0:1], target)
+    # penalty-reduced focal loss (CenterNet, Law & Deng)
+    p = torch.sigmoid(pred[:, 0:1]).clamp(1e-4, 1 - 1e-4)
+    pos = target == 1
+    pos_loss = -((1 - p) ** 2 * p.log())[pos].sum()
+    neg_loss = -(((1 - target) ** 4) * p**2 * (1 - p).log())[~pos].sum()
+    focal = (pos_loss + neg_loss) / pos.sum().clamp(min=1)
     # sin/cos supervised only where the gaussian is strong (implies present:
     # absent rows are all-zero targets).
     mask = (target > 0.3).float()
     sc_target = batch["sincos"].to(pred.device).view(-1, 2, 1, 1)
     l1 = ((pred[:, 1:3] - sc_target).abs() * mask).sum()
-    return bce + l1 / (2.0 * mask.sum()).clamp(min=1.0)
+    return focal + l1 / (2.0 * mask.sum()).clamp(min=1.0)
 
 
 def decode(pred: torch.Tensor, conf_threshold: float) -> list[dict]:
