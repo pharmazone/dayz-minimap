@@ -86,7 +86,9 @@ def heatmap_loss(pred: torch.Tensor, batch: dict) -> torch.Tensor:
     mask = (target > 0.3).float()
     sc_target = batch["sincos"].to(pred.device).view(-1, 2, 1, 1)
     l1 = ((pred[:, 1:3] - sc_target).abs() * mask).sum()
-    return focal + l1 / (2.0 * mask.sum()).clamp(min=1.0)
+    # normalize by num_pos like the focal term (CenterNet convention) — dividing by
+    # mask size instead leaves the angle gradients ~30x weaker and they never train
+    return focal + l1 / (2.0 * pos.sum()).clamp(min=1.0)
 
 
 def decode(pred: torch.Tensor, conf_threshold: float) -> list[dict]:

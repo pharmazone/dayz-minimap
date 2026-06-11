@@ -101,3 +101,20 @@ def test_decode_abstains_on_flat_low_map():
     (res,) = decode(pred, conf_threshold=0.5)
     assert res["present"] is False
     assert res["confidence"] < 0.01
+
+
+def test_sincos_term_scales_with_centernet_normalization():
+    # The sin/cos L1 must be normalized by num_pos (CenterNet convention), not by
+    # mask size — otherwise its gradients are ~30x weaker than the focal term's
+    # and the angle channels never train (observed: 76deg val angle error).
+    xy = torch.tensor([[0.5, 0.5], [0.25, 0.75]])
+    present = torch.ones(2)
+    target = render_target(xy, present, out_size=112)
+    sincos = torch.tensor([[1.0, 0.0], [0.0, 1.0]])
+    batch = {"xy": xy, "present": present, "sincos": sincos}
+    heat = torch.full((2, 1, 112, 112), -8.0)
+
+    sc_match = sincos.view(2, 2, 1, 1).expand(2, 2, 112, 112)
+    loss_match = heatmap_loss(torch.cat([heat, sc_match], dim=1), batch)
+    loss_mismatch = heatmap_loss(torch.cat([heat, -sc_match], dim=1), batch)
+    assert float(loss_mismatch - loss_match) > 5.0
