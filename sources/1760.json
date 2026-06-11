@@ -1,0 +1,3 @@
+{"image":"1760.png","width":467,"height":467,"marker_px":14.5,
+ "player":{"present":false,"x":null,"y":null,"angle_deg":null,"confidence":0.5},
+ "source":"absent","needs_review":true,"note":"only hollow cyan waypoint rings in contamination zone; no solid player disc; bottom popup panel may obscure player"}

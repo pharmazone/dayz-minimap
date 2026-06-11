@@ -1,0 +1,1 @@
+{"image": "2020.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 143, "y": 357, "angle_deg": 38.0, "confidence": 0.55}, "source": "human", "needs_review": false, "note": "two similar solid cyan discs (125,392 and 100,380); picked the higher-fill/brighter one; ambiguous which is player; tailed waypoint top-right"}

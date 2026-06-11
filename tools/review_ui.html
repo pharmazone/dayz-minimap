@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DayZ marker review</title>
+<style>
+  :root { --bg:#15181d; --panel:#1e232b; --line:#2c333d; --fg:#dde3ea; --mut:#8b96a3;
+          --cyan:#23d3d3; --red:#e5484d; --amber:#f5a623; --green:#3dd68c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+         background:var(--bg); color:var(--fg); height:100vh; overflow:hidden; }
+  #app { display:grid; grid-template-columns: 290px 1fr 320px; height:100vh; }
+  .col { height:100vh; overflow:auto; border-right:1px solid var(--line); }
+  .col:last-child { border-right:0; }
+  h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--mut);
+       margin:0; padding:10px 12px; border-bottom:1px solid var(--line); position:sticky;
+       top:0; background:var(--panel); z-index:2; }
+
+  /* col 1: queue list */
+  .qitem { display:flex; align-items:center; gap:8px; padding:7px 12px; cursor:pointer;
+           border-bottom:1px solid var(--line); }
+  .qitem:hover { background:#222833; }
+  .qitem.sel { background:#2a3340; box-shadow: inset 3px 0 0 var(--cyan); }
+  .bar { width:42px; height:6px; border-radius:3px; background:#333b46; overflow:hidden; flex:none; }
+  .bar > span { display:block; height:100%; background:linear-gradient(90deg,var(--green),var(--amber),var(--red)); }
+  .qmeta { flex:1; min-width:0; }
+  .qstem { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .qsub { color:var(--mut); font-size:11px; }
+  .badge { font-size:10px; padding:1px 5px; border-radius:3px; background:#333b46; color:var(--mut); }
+  .badge.postponed { color:var(--amber); }
+  .badge.pending { color:var(--cyan); }
+
+  /* col 2: editor */
+  #stage { padding:12px; }
+  #imgwrap { position:relative; display:block; width:100%; line-height:0; }
+  #img { display:block; width:100%; height:auto; image-rendering:pixelated;
+         user-select:none; -webkit-user-drag:none; }
+  #ov { position:absolute; left:0; top:0; cursor:crosshair; }
+  .readout { display:flex; gap:16px; flex-wrap:wrap; padding:10px 12px; color:var(--mut); }
+  .readout b { color:var(--fg); font-weight:600; }
+  .hint { color:var(--mut); padding:0 12px 12px; }
+
+  /* col 3: approval */
+  .panel { padding:12px; }
+  .cmp { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .cmp .box { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px; }
+  .cmp h3 { margin:0 0 6px; font-size:10px; text-transform:uppercase; color:var(--mut); letter-spacing:.06em; }
+  .kv { display:flex; justify-content:space-between; }
+  .kv span:first-child { color:var(--mut); }
+  label.row { display:flex; align-items:center; gap:8px; margin:8px 0; }
+  input[type=number], input[type=text] { background:#11151a; border:1px solid var(--line);
+       color:var(--fg); border-radius:4px; padding:5px 7px; font:inherit; width:100%; }
+  input[type=range] { width:100%; }
+  .btns { display:grid; gap:8px; margin-top:14px; }
+  button { font:inherit; border:0; border-radius:6px; padding:10px; cursor:pointer; color:#0c0f13; font-weight:600; }
+  button.approve { background:var(--green); }
+  button.drop { background:var(--red); color:#fff; }
+  button.postpone { background:var(--amber); }
+  button:disabled { opacity:.4; cursor:default; }
+  .keys { color:var(--mut); margin-top:12px; font-size:11px; }
+  .empty { color:var(--mut); padding:24px 12px; }
+
+  /* col 3: status filter tabs + metadata */
+  #tabs { display:flex; gap:4px; padding:8px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #tabs button { background:#2a3038; color:var(--mut); font-weight:600; padding:6px 9px;
+       border-radius:5px; font-size:11px; }
+  #tabs button.active { background:var(--cyan); color:#0c0f13; }
+  button.absent { background:#7c8694; color:#0c0f13; }
+  .meta { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+  .meta h3 { margin:0 0 6px; font-size:10px; text-transform:uppercase; color:var(--mut); letter-spacing:.06em; }
+  .meta .kv { padding:1px 0; }
+  .meta .kv span:first-child { color:var(--mut); }
+  .meta .kv span:last-child { max-width:62%; text-align:right; word-break:break-word; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="col" id="col1">
+    <h2 id="queueHead">Queue</h2>
+    <div id="list"></div>
+  </div>
+  <div class="col" id="col2">
+    <h2>Image &amp; detection</h2>
+    <div id="stage"><div class="empty">Select an image from the queue.</div></div>
+    <div class="readout" id="readout"></div>
+    <div class="hint">Click the hero's center, then drag outward to set facing. Click again to move it.</div>
+  </div>
+  <div class="col" id="col3">
+    <div id="tabs"></div>
+    <h2>Approval</h2>
+    <div class="panel" id="approval"><div class="empty">No image loaded.</div></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const TABS = [['pending','Pending'],['approved','Reviewed'],['postponed','Postponed'],['dropped','Deleted']];
+let items = [];        // all queue items (every status)
+let activeTab = 'pending';
+let selStem = null;    // currently selected image stem
+let M = null;          // current marker {present,x,y,angle,confidence}
+let view = null;       // {w,h,scale} of loaded image
+let dragging = false;
+
+const byStem = s => items.find(i => i.stem === s);
+const visible = () => items.filter(i => i.status === activeTab);
+function counts() { const c = {}; for (const it of items) c[it.status] = (c[it.status]||0)+1; return c; }
+
+async function loadQueue() {
+  const data = await (await fetch('/api/queue')).json();
+  items = data.items;
+  renderTabs(); renderList(); updateHead();
+  const v = visible();
+  if (v.length) select(v[0].stem); else clearDetail();
+}
+
+function renderTabs() {
+  const c = counts();
+  $('#tabs').innerHTML = TABS.map(([k, label]) =>
+    `<button data-tab="${k}" class="${k===activeTab?'active':''}">${label} ${c[k]||0}</button>`).join('');
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+}
+
+function setTab(t) {
+  activeTab = t; renderTabs(); renderList();
+  const v = visible();
+  if (v.length) select(v[0].stem); else clearDetail();
+}
+
+function clearDetail() {
+  selStem = null; M = null; renderList();
+  $('#stage').innerHTML = '<div class="empty">No images in this tab.</div>';
+  $('#approval').innerHTML = '<div class="empty">No image loaded.</div>';
+}
+
+function renderList() {
+  const v = visible();
+  $('#list').innerHTML = v.length ? v.map(it => {
+    const pct = Math.round(it.uncertainty * 100);
+    const conf = it.current.present ? it.current.confidence.toFixed(2) : '—';
+    return `<div class="qitem ${it.stem===selStem?'sel':''}" data-stem="${it.stem}">
+      <div class="bar"><span style="width:${pct}%"></span></div>
+      <div class="qmeta">
+        <div class="qstem">${it.stem}</div>
+        <div class="qsub">u=${it.uncertainty.toFixed(2)} · conf ${conf} · ${it.source}</div>
+      </div>
+      <div class="badge ${it.status}">${it.status}</div>
+    </div>`;
+  }).join('') : '<div class="empty">No images in this tab.</div>';
+  document.querySelectorAll('.qitem').forEach(el =>
+    el.onclick = () => select(el.dataset.stem));
+}
+
+function select(stem) {
+  const it = byStem(stem); if (!it) return;
+  selStem = stem; renderList();
+  document.querySelector('.qitem.sel')?.scrollIntoView({block:'nearest'});
+  M = { present: it.current.present !== false,
+        x: it.current.x, y: it.current.y,
+        angle: it.current.angle_deg,
+        confidence: it.current.present ? it.current.confidence : 1.0 };
+  loadImage(it);
+  renderApproval(it);
+}
+
+function loadImage(it) {
+  $('#stage').innerHTML =
+    `<div id="imgwrap"><img id="img" src="/api/image/${it.stem}" draggable="false">
+       <canvas id="ov"></canvas></div>`;
+  const img = $('#img');
+  img.onload = () => {
+    view = { w: it.width, h: it.height, scale: img.clientWidth / it.width };
+    const ov = $('#ov');
+    ov.width = img.clientWidth; ov.height = img.clientHeight;
+    bindCanvas(ov);
+    draw();
+  };
+}
+
+function bindCanvas(ov) {
+  const toReal = e => {
+    const r = ov.getBoundingClientRect();
+    return { x: Math.round((e.clientX - r.left) / view.scale),
+             y: Math.round((e.clientY - r.top) / view.scale) };
+  };
+  ov.onmousedown = e => {
+    const p = toReal(e);
+    M.present = true; M.x = p.x; M.y = p.y;      // click sets center
+    dragging = true; draw(); syncReadout(); refreshApprovalValues();
+  };
+  ov.onmousemove = e => {
+    if (!dragging) return;
+    const p = toReal(e);
+    const dx = p.x - M.x, dy = p.y - M.y;
+    if (Math.hypot(dx, dy) > 2) M.angle = bearing(dx, dy);  // drag sets facing
+    draw(); syncReadout(); refreshApprovalValues();
+  };
+  window.addEventListener('mouseup', () => dragging = false);
+}
+
+// compass bearing: 0=up/North, clockwise, image y points down.
+function bearing(dx, dy) {
+  let a = Math.atan2(dx, -dy) * 180 / Math.PI;
+  return Math.round((a + 360) % 360);
+}
+
+function draw() {
+  const ov = $('#ov'); if (!ov || !view) return;
+  const g = ov.getContext('2d'); g.clearRect(0,0,ov.width,ov.height);
+  if (!M.present || M.x == null) return;
+  const s = view.scale, cx = M.x*s, cy = M.y*s;
+  const it = byStem(selStem); if (!it) return;
+  const rad = Math.max(6, (it.marker_px||14)/2 * s);
+  // disc outline + crosshair
+  g.strokeStyle = '#23d3d3'; g.lineWidth = 2;
+  g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(cx-rad-4,cy); g.lineTo(cx+rad+4,cy);
+  g.moveTo(cx,cy-rad-4); g.lineTo(cx,cy+rad+4); g.strokeStyle='rgba(35,211,211,.5)'; g.stroke();
+  // facing arrow
+  if (M.angle != null) {
+    const b = M.angle * Math.PI/180, L = rad*2.4;
+    const ex = cx + Math.sin(b)*L, ey = cy - Math.cos(b)*L;
+    g.strokeStyle = '#f5a623'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(cx,cy); g.lineTo(ex,ey); g.stroke();
+    g.beginPath(); g.arc(ex,ey,3,0,7); g.fillStyle='#f5a623'; g.fill();
+  }
+}
+
+function syncReadout() {
+  const a = M.angle == null ? '—' : M.angle + '°';
+  $('#readout').innerHTML = M.present
+    ? `<div>x <b>${M.x ?? '—'}</b></div><div>y <b>${M.y ?? '—'}</b></div>
+       <div>angle <b>${a}</b></div><div>conf <b>${(+$('#conf').value).toFixed(2)}</b></div>`
+    : `<div><b>marked absent</b></div>`;
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function metaHtml(sc) {
+  if (!sc) return '<div class="kv"><span>sidecar</span><span>none yet</span></div>';
+  const p = sc.player || {};
+  const fmt = v => (v === null || v === undefined || v === '') ? '—' : esc(v);
+  const rows = [
+    ['source', sc.source], ['needs_review', sc.needs_review],
+    ['present', p.present], ['x', p.x], ['y', p.y], ['angle_deg', p.angle_deg],
+    ['confidence', p.confidence], ['marker_px', sc.marker_px],
+    ['size', sc.width != null ? `${sc.width}×${sc.height}` : null],
+    ['image', sc.image], ['note', sc.note],
+  ];
+  return rows.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${fmt(v)}</span></div>`).join('');
+}
+
+function renderApproval(it) {
+  const a = it.auto;
+  const autoTxt = a.present
+    ? `<div class="kv"><span>x,y</span><span>${a.x}, ${a.y}</span></div>
+       <div class="kv"><span>conf</span><span>${a.confidence.toFixed(2)}</span></div>
+       <div class="kv"><span>angle</span><span>—</span></div>`
+    : `<div class="kv"><span>result</span><span>abstained</span></div>`;
+  const note = (it.sidecar && it.sidecar.note) ? esc(it.sidecar.note) : '';
+  $('#approval').innerHTML = `
+    <div class="cmp">
+      <div class="box"><h3>Detector (original)</h3>${autoTxt}</div>
+      <div class="box"><h3>My detection</h3><div id="mine"></div></div>
+    </div>
+    <label class="row"><input type="checkbox" id="present" ${M.present?'checked':''}> hero present</label>
+    <label class="row">conf <input type="range" id="conf" min="0" max="1" step="0.01" value="${M.confidence ?? 1}"></label>
+    <input type="text" id="note" placeholder="note (optional)" value="${note}">
+    <div class="btns">
+      <button class="approve" id="bApprove">✓ Approve as marker (A)</button>
+      <button class="absent" id="bAbsent">∅ Hero is absent (X)</button>
+      <button class="drop" id="bDrop">✗ Drop from dataset (D)</button>
+      <button class="postpone" id="bPostpone">⤓ Postpone (P)</button>
+    </div>
+    <div class="keys">A approve · X absent · D drop · P postpone · J/K next/prev</div>
+    <div class="meta"><h3>Existing metadata</h3>${metaHtml(it.sidecar)}</div>`;
+  $('#present').onchange = e => { M.present = e.target.checked; draw(); syncReadout(); refreshApprovalValues(); };
+  $('#conf').oninput = () => { M.confidence = +$('#conf').value; syncReadout(); refreshApprovalValues(); };
+  $('#bApprove').onclick = approve;
+  $('#bAbsent').onclick = markAbsent;
+  $('#bDrop').onclick = drop;
+  $('#bPostpone').onclick = postpone;
+  refreshApprovalValues(); syncReadout();
+}
+
+function refreshApprovalValues() {
+  const mine = $('#mine'); if (!mine) return;
+  mine.innerHTML = M.present
+    ? `<div class="kv"><span>x,y</span><span>${M.x ?? '—'}, ${M.y ?? '—'}</span></div>
+       <div class="kv"><span>conf</span><span>${(M.confidence??1).toFixed(2)}</span></div>
+       <div class="kv"><span>angle</span><span>${M.angle==null?'—':M.angle+'°'}</span></div>`
+    : `<div class="kv"><span>result</span><span>absent</span></div>`;
+}
+
+async function post(url, body) {
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
+                             body: body ? JSON.stringify(body) : null});
+  if (!r.ok) { alert('request failed: ' + r.status); throw new Error(r.status); }
+  return r.json();
+}
+
+function updateHead() {
+  const c = counts();
+  $('#queueHead').textContent =
+    `Queue · ${items.length} (${c.pending||0} pending, ${c.approved||0} reviewed, ` +
+    `${c.postponed||0} postponed, ${c.dropped||0} deleted)`;
+}
+
+// Move the item to a new status, then advance to the next item still in this tab.
+function afterAction(stem, newStatus, sidecar) {
+  const it = byStem(stem);
+  const idx = visible().findIndex(i => i.stem === stem);
+  it.status = newStatus;
+  if (sidecar) {
+    it.sidecar = sidecar;
+    const p = sidecar.player || {};
+    it.current = { present: !!p.present, x: p.x, y: p.y,
+                   angle_deg: p.angle_deg, confidence: +(p.confidence || 0) };
+    it.uncertainty = p.present ? Math.round((1 - (p.confidence || 0)) * 100) / 100 : 1.0;
+    it.source = sidecar.source;
+  }
+  renderTabs(); updateHead();
+  const remaining = visible();
+  const next = remaining[Math.min(idx, remaining.length - 1)];
+  if (next) select(next.stem); else clearDetail();
+}
+
+async function approve() {
+  if (!selStem) return;
+  const r = await post(`/api/approve/${selStem}`, {
+    present: M.present, x: M.x, y: M.y, angle_deg: M.angle,
+    confidence: M.confidence ?? 1, note: $('#note').value });
+  afterAction(selStem, 'approved', r.sidecar);
+}
+async function markAbsent() {           // hero genuinely not on the map (image kept in dataset)
+  if (!selStem) return;
+  const r = await post(`/api/approve/${selStem}`, {
+    present: false, x: null, y: null, angle_deg: null, confidence: 1, note: $('#note').value });
+  afterAction(selStem, 'approved', r.sidecar);
+}
+async function drop() {
+  if (!selStem) return;
+  const r = await post(`/api/drop/${selStem}`);
+  afterAction(selStem, 'dropped', r.sidecar);
+}
+async function postpone() {
+  if (!selStem) return;
+  await post(`/api/postpone/${selStem}`);
+  afterAction(selStem, 'postponed', null);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'a') approve();
+  else if (k === 'x') markAbsent();
+  else if (k === 'd') drop();
+  else if (k === 'p') postpone();
+  else if (k === 'j' || k === 'k') {
+    const v = visible(), i = v.findIndex(it => it.stem === selStem);
+    const ni = k === 'j' ? Math.min(i + 1, v.length - 1) : Math.max(i - 1, 0);
+    if (v[ni]) select(v[ni].stem);
+  }
+});
+
+loadQueue();
+</script>
+</body>
+</html>

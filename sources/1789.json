@@ -1,0 +1,3 @@
+{"image":"1789.png","width":467,"height":467,"marker_px":14.5,
+ "player":{"present":false,"x":null,"y":null,"angle_deg":null,"confidence":0.6},
+ "source":"absent","needs_review":true,"note":"only cyan marker is a tailed/hollow waypoint (fill ~0.5, elongated); no solid player disc"}

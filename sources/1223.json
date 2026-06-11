@@ -1,0 +1,3 @@
+{"image":"1223.png","width":467,"height":467,"marker_px":14.5,
+ "player":{"present":true,"x":316,"y":242,"angle_deg":null,"confidence":0.55},
+ "source":"vision","needs_review":true,"note":"merged cyan structure (waypoint+POI); brightest cyan at this centroid"}

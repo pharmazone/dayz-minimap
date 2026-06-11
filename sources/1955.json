@@ -1,0 +1,1 @@
+{"image": "1955.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 314, "y": 306, "angle_deg": 358.0, "confidence": 0.55}, "source": "human", "needs_review": false, "note": "solid cyan disc above a waypoint cluster (ring+tail+box); helper merged it into one tall blob so coords are refined manually"}
