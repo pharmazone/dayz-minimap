@@ -1,14 +1,17 @@
-"""Unseen-data generator: 45-degree clockwise rotations of val-split originals.
+"""Unseen-data generator: arbitrary-angle clockwise rotations of dataset originals.
 
 Usage: uv run python tools/make_unseen_set.py [--n 40] [--out dataset_unseen]
-       [--seed 42] [--data dataset]
+       [--seed 42] [--data dataset] [--angle 45 | --angle random] [--splits val|all]
 
-Training data only contains 90/180/270 rotations, so 45-degree copies are images
-the model has never seen. The image is rotated about the canvas center on the same
-canvas; the four corner wedges the rotated content doesn't reach are filled with
-the original image's pixels at those coordinates. Samples whose rotated label would
-be unreliable (marker too close to a corner wedge, before or after rotation) are
-skipped rather than written.
+Training data only contains 90/180/270 rotations, so off-axis copies are geometry
+the model has never seen. ``--angle random`` draws a per-image angle uniformly from
+[5, 355], rejecting anything within 5 degrees of a multiple of 90, seeded by
+(--seed, image index) so reruns reproduce. ``--n 0`` means all eligible originals.
+The image is rotated about the canvas center on the same canvas; the four corner
+wedges the rotated content doesn't reach are filled with the original image's
+pixels at those coordinates. Samples whose rotated label would be unreliable
+(marker too close to a corner wedge, before or after rotation) are skipped rather
+than written.
 """
 import argparse
 import json
@@ -25,13 +28,27 @@ sys.path.insert(0, str(ROOT))
 
 from training.dataset import load_samples, split_samples  # noqa: E402
 
-ROT_DEG = 45
+ROT_DEG = 45.0
 _ROT_PREFIXES = ("90-", "180-", "270-")
 
 
-def rotation_matrix(w, h):
-    """Forward map of a 45-degree clockwise rotation about the canvas center."""
-    return cv2.getRotationMatrix2D(((w - 1) / 2, (h - 1) / 2), -ROT_DEG, 1.0)
+def rotation_matrix(w, h, angle=ROT_DEG):
+    """Forward map of an `angle`-degree clockwise rotation about the canvas center."""
+    return cv2.getRotationMatrix2D(((w - 1) / 2, (h - 1) / 2), -angle, 1.0)
+
+
+def random_angle(seed, index):
+    """Uniform in [5, 355] degrees, rejecting within 5 degrees of a multiple of 90.
+    Deterministic per (seed, image index)."""
+    rng = random.Random(f"{seed}:{index}")
+    while True:
+        a = rng.uniform(5.0, 355.0)
+        if min(a % 90.0, 90.0 - a % 90.0) >= 5.0:
+            return a
+
+
+def parse_angle(value):
+    return value if value == "random" else float(value)
 
 
 def transform_point(M, x, y):
@@ -68,25 +85,33 @@ def safe_label(M, eroded, x, y):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--n", type=int, default=40, help="number of val originals to sample")
+    ap.add_argument("--n", type=int, default=40,
+                    help="number of originals to sample (0 = all eligible)")
     ap.add_argument("--out", type=Path, default=ROOT / "dataset_unseen")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--data", type=Path, default=ROOT / "dataset")
+    ap.add_argument("--angle", type=parse_angle, default=ROT_DEG,
+                    help='clockwise rotation in degrees, or "random"')
+    ap.add_argument("--splits", choices=("val", "all"), default="val")
     args = ap.parse_args(argv)
 
-    _, val = split_samples(load_samples(args.data))
-    pool = [s for s in val
+    samples = load_samples(args.data)
+    _, val = split_samples(samples)
+    val_paths = {s.path for s in val}
+    pool = [s for s in (samples if args.splits == "all" else val)
             if s.present and not Path(s.path).name.startswith(_ROT_PREFIXES)]
-    picks = random.Random(args.seed).sample(pool, min(args.n, len(pool)))
+    picks = (pool if args.n == 0
+             else random.Random(args.seed).sample(pool, min(args.n, len(pool))))
 
     args.out.mkdir(parents=True, exist_ok=True)
     written = skipped = 0
-    for s in picks:
+    for i, s in enumerate(picks):
+        angle = random_angle(args.seed, i) if args.angle == "random" else args.angle
         img_path = Path(s.path)
         meta = json.loads(img_path.with_suffix(".json").read_text())
         image = cv2.imread(str(img_path))
         h, w = image.shape[:2]
-        M = rotation_matrix(w, h)
+        M = rotation_matrix(w, h, angle)
         out_img, mask = rotate_with_corner_fill(image, M)
         marker_px = meta.get("marker_px") or 0.031 * min(w, h)
         new_xy = safe_label(M, erode_mask(mask, marker_px),
@@ -95,16 +120,17 @@ def main(argv=None):
             skipped += 1
             continue
         label = json.loads(json.dumps(meta))  # deep copy
-        name = f"45-{img_path.stem}.png"
+        name = f"{int(round(angle))}-{img_path.stem}.png"
         label["image"] = name
         p = label["player"]
         p["x"], p["y"] = round(new_xy[0], 2), round(new_xy[1], 2)
         if p.get("angle_deg") is not None:
-            p["angle_deg"] = (p["angle_deg"] + ROT_DEG) % 360
+            p["angle_deg"] = (p["angle_deg"] + angle) % 360
         label["source"] = "derived"
         label["needs_review"] = False
         label["source_image"] = img_path.name
-        label["rotation_deg"] = ROT_DEG
+        label["rotation_deg"] = angle
+        label["split"] = "val" if s.path in val_paths else "train"
         cv2.imwrite(str(args.out / name), out_img)
         (args.out / name).with_suffix(".json").write_text(json.dumps(label))
         written += 1

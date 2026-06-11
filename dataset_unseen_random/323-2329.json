@@ -1,0 +1,1 @@
+{"image": "323-2329.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 320.79, "y": 253.44, "angle_deg": 84.15575330012763, "confidence": 0.84}, "source": "derived", "needs_review": false, "note": "solid bright disc; cand1 elongated waypoint, others low-sat noise", "source_image": "2329.png", "rotation_deg": 323.1557533001276, "split": "train"}

@@ -1,0 +1,1 @@
+{"image": "343-2315.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 174.99, "y": 319.14, "angle_deg": 237.7042721751984, "confidence": 0.72}, "source": "derived", "needs_review": false, "note": "solid cyan disc; cand1 tiny noise, white blob is cloud", "source_image": "2315.png", "rotation_deg": 342.70427217519835, "split": "train"}

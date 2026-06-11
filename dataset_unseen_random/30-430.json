@@ -1,0 +1,1 @@
+{"image": "30-430.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 241.38, "y": 14.87, "angle_deg": 95.05714569957463, "confidence": 0.7}, "source": "derived", "needs_review": false, "note": "cand0 solid bright disc=player; cand1 merged/tailed=waypoint", "source_image": "430.png", "rotation_deg": 30.05714569957463, "split": "train"}

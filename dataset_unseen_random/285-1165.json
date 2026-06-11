@@ -1,0 +1,1 @@
+{"image": "285-1165.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 253.42, "y": 323.31, "angle_deg": 310.92926535935766, "confidence": 0.6}, "source": "derived", "needs_review": false, "note": "picked cand1 clean solid disc; cand0 is tailed waypoint", "source_image": "1165.png", "rotation_deg": 284.92926535935766, "split": "train"}

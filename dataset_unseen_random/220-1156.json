@@ -1,0 +1,1 @@
+{"image": "220-1156.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 346.33, "y": 145.15, "angle_deg": 246.73039026189386, "confidence": 0.8}, "source": "derived", "needs_review": false, "note": "solid disc; cand1 hollow ring above", "source_image": "1156.png", "rotation_deg": 219.73039026189386, "split": "train"}

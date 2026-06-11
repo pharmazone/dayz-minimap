@@ -1,7 +1,7 @@
-"""Tests for the 45-degree unseen-set generator: clockwise rotation on the same
-canvas with the original image's pixels pasted into the uncovered corner wedges,
-matrix-based label transform (bearing gains 45), and skip rules that drop samples
-whose rotated label would be unreliable."""
+"""Tests for the unseen-set generator: clockwise rotation by an arbitrary angle on
+the same canvas with the original image's pixels pasted into the uncovered corner
+wedges, matrix-based label transform (bearing gains the angle), and skip rules that
+drop samples whose rotated label would be unreliable."""
 import json
 import math
 from pathlib import Path
@@ -11,14 +11,13 @@ import numpy as np
 
 import make_unseen_set as mus
 
-S45 = math.sqrt(0.5)
 
-
-def _expected_point(x, y, w, h):
-    """Manual 45-degree clockwise rotation about the canvas center (y points down)."""
+def _expected_point(x, y, w, h, angle=45.0):
+    """Manual `angle`-degree clockwise rotation about the canvas center (y points down)."""
     cx, cy = (w - 1) / 2, (h - 1) / 2
     dx, dy = x - cx, y - cy
-    return cx + dx * S45 - dy * S45, cy + dx * S45 + dy * S45
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    return cx + dx * c - dy * s, cy + dx * s + dy * c
 
 
 # ---------------------------------------------------------------- rotation math
@@ -50,6 +49,37 @@ def test_corner_wedges_keep_original_pixels_and_nothing_black():
         assert mask[y, x] < 128
         assert tuple(out[y, x]) == tuple(img[y, x]), (y, x)
     assert not np.any(np.all(out == 0, axis=2))   # no unfilled black pixels anywhere
+
+
+# ------------------------------------------------------------- arbitrary angles
+def test_point_transform_matches_manual_30_clockwise():
+    M = mus.rotation_matrix(100, 100, 30.0)
+    for x, y in [(60.0, 45.0), (10.0, 80.0), (49.5, 49.5), (75.0, 30.0)]:
+        ex, ey = _expected_point(x, y, 100, 100, 30.0)
+        nx, ny = mus.transform_point(M, x, y)
+        assert abs(nx - ex) < 0.6 and abs(ny - ey) < 0.6, (x, y)
+
+
+def test_rotation_30_is_clockwise_pixelwise():
+    img = np.full((101, 101, 3), 60, np.uint8)
+    img[18:23, 48:53] = (0, 0, 255)               # red block centered at (50, 20)
+    out, _ = mus.rotate_with_corner_fill(img, mus.rotation_matrix(101, 101, 30.0))
+    ex, ey = _expected_point(50, 20, 101, 101, 30.0)
+    assert out[round(ey), round(ex), 2] > 200
+    assert out[round(ey), 100 - round(ex), 2] < 100   # mirrored (ccw) spot stays bg
+
+
+def test_random_angle_bounds_and_90_multiple_exclusion():
+    for i in range(300):
+        a = mus.random_angle(7, i)
+        assert 5.0 <= a <= 355.0
+        assert min(a % 90.0, 90.0 - a % 90.0) >= 5.0, a
+
+
+def test_random_angle_deterministic_per_seed_and_index():
+    assert mus.random_angle(7, 3) == mus.random_angle(7, 3)
+    assert mus.random_angle(7, 3) != mus.random_angle(7, 4)
+    assert mus.random_angle(8, 3) != mus.random_angle(7, 3)
 
 
 # ------------------------------------------------------------------- skip rules
@@ -156,3 +186,91 @@ def test_n_limits_sample_count(tmp_path):
     mus.main(["--n", "2", "--data", str(data), "--out", str(out), "--seed", "3"])
 
     assert len(list(out.glob("*.png"))) == 2
+
+
+def test_n_zero_selects_all_eligible(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    for i in range(1, 4):
+        _write_sample(data, f"demo_{i}", 60, 45)
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out)])
+
+    assert len(list(out.glob("*.png"))) == 3
+
+
+def test_main_angle_30_label_math_naming_and_bearing_wrap(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_sample(data, "demo_1", 60, 45, angle=340.0)
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out), "--angle", "30"])
+
+    side = json.loads((out / "30-demo_1.json").read_text())
+    assert side["rotation_deg"] == 30.0
+    ex, ey = _expected_point(60, 45, 100, 100, 30.0)
+    p = side["player"]
+    assert abs(p["x"] - ex) < 0.6 and abs(p["y"] - ey) < 0.6
+    assert p["angle_deg"] == (340.0 + 30.0) % 360   # wraps past North -> 10
+    rimg = cv2.imread(str(out / "30-demo_1.png"))
+    b, g, r = rimg[round(ey), round(ex)]            # the cyan disc really moved there
+    assert b > 200 and g > 200 and r < 100
+
+
+def test_sidecar_carries_exact_float_rotation_and_split(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_sample(data, "demo_1", 60, 45)
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out), "--angle", "33.3"])
+
+    side = json.loads((out / "33-demo_1.json").read_text())   # name uses int(round())
+    assert side["rotation_deg"] == 33.3
+    assert side["split"] == "val"
+
+
+def test_splits_all_covers_both_sides_and_tags_split(tmp_path):
+    from training.dataset import load_samples, split_samples
+    data = tmp_path / "data"
+    data.mkdir()
+    for name in ["aaa_1", "aaa_2", "bbb_1", "bbb_2"]:
+        _write_sample(data, name, 60, 45)
+    out = tmp_path / "unseen"
+
+    mus.main(["--n", "0", "--data", str(data), "--out", str(out), "--splits", "all"])
+
+    assert len(list(out.glob("*.png"))) == 4
+    _, val = split_samples(load_samples(data))
+    val_names = {Path(s.path).name for s in val}
+    splits_seen = set()
+    for j in sorted(out.glob("*.json")):
+        side = json.loads(j.read_text())
+        expected = "val" if side["source_image"] in val_names else "train"
+        assert side["split"] == expected
+        splits_seen.add(side["split"])
+    assert splits_seen == {"train", "val"}
+
+
+def test_random_angles_deterministic_and_named_by_rounded_angle(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    for i in range(1, 4):
+        _write_sample(data, f"demo_{i}", 60, 45)
+    out1, out2 = tmp_path / "u1", tmp_path / "u2"
+
+    for out in (out1, out2):
+        mus.main(["--n", "0", "--data", str(data), "--out", str(out),
+                  "--angle", "random", "--seed", "9"])
+
+    names = sorted(p.name for p in out1.glob("*.json"))
+    assert names and names == sorted(p.name for p in out2.glob("*.json"))
+    for name in names:
+        side = json.loads((out1 / name).read_text())
+        a = side["rotation_deg"]
+        assert isinstance(a, float)
+        assert 5.0 <= a <= 355.0 and min(a % 90.0, 90.0 - a % 90.0) >= 5.0
+        assert name.startswith(f"{int(round(a))}-")
+        assert side == json.loads((out2 / name).read_text())

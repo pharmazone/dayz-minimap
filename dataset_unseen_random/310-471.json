@@ -1,0 +1,1 @@
+{"image": "310-471.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 312.45, "y": 353.4, "angle_deg": 219.65079457376942, "confidence": 0.55}, "source": "derived", "needs_review": false, "note": "two solid cyan discs; picked brighter cleaner disc (candidate 0)", "source_image": "471.png", "rotation_deg": 309.65079457376936, "split": "train"}

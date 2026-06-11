@@ -1,0 +1,1 @@
+{"image": "121-99.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 134.99, "y": 341.9, "angle_deg": 224.36948771942386, "confidence": 0.5}, "source": "derived", "needs_review": false, "note": "two solid discs; picked isolated cand0; cand1 sits by POI label", "source_image": "99.png", "rotation_deg": 121.36948771942386, "split": "train"}

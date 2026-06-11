@@ -1,0 +1,1 @@
+{"image": "283-1665.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 154.91, "y": 389.21, "angle_deg": 85.31878835474487, "confidence": 0.75}, "source": "derived", "needs_review": false, "note": "solid cyan disc; adjacent blob has a tail (waypoint)", "source_image": "1665.png", "rotation_deg": 283.31878835474487, "split": "train"}

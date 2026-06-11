@@ -1,0 +1,1 @@
+{"image": "320-1741.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 157.38, "y": 145.03, "angle_deg": 51.8130952343941, "confidence": 0.82}, "source": "derived", "needs_review": false, "note": "clean solid cyan disc; c1 cluster is waypoint+POI", "source_image": "1741.png", "rotation_deg": 319.8130952343941, "split": "train"}

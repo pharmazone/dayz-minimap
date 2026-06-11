@@ -1,0 +1,1 @@
+{"image": "213-188.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 105.24, "y": 345.65, "angle_deg": 193.92731929433603, "confidence": 0.9}, "source": "derived", "needs_review": false, "note": "solid cyan disc candidate 0; candidate 1 hollow ring+tail waypoint", "source_image": "188.png", "rotation_deg": 212.9273192943361, "split": "train"}

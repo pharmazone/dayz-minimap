@@ -1,0 +1,1 @@
+{"image": "319-1351.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 158.14, "y": 270.39, "angle_deg": 321.92858943630637, "confidence": 0.82}, "source": "derived", "needs_review": false, "note": "solid cyan disc; cand1 is waypoint with upward tail", "source_image": "1351.png", "rotation_deg": 318.92858943630637, "split": "val"}

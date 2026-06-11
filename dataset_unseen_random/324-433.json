@@ -1,0 +1,1 @@
+{"image": "324-433.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 140.52, "y": 60.34, "angle_deg": 103.90396095458436, "confidence": 0.75}, "source": "derived", "needs_review": false, "note": "cand0 solid bright disc=player; cand1 hollow ring=waypoint", "source_image": "433.png", "rotation_deg": 323.90396095458436, "split": "train"}

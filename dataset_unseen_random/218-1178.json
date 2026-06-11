@@ -1,0 +1,1 @@
+{"image": "218-1178.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 260.07, "y": 138.96, "angle_deg": 108.64281976865306, "confidence": 0.75}, "source": "derived", "needs_review": false, "note": "only cyan blob; solid disc over text", "source_image": "1178.png", "rotation_deg": 217.64281976865306, "split": "train"}

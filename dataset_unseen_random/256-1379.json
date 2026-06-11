@@ -1,0 +1,1 @@
+{"image": "256-1379.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 143.57, "y": 168.97, "angle_deg": 73.80621257716814, "confidence": 0.85}, "source": "derived", "needs_review": false, "note": "solid high-sat cyan disc; cand1 is hollow ring waypoint with tail", "source_image": "1379.png", "rotation_deg": 255.8062125771681, "split": "train"}

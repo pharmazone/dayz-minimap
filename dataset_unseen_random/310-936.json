@@ -1,0 +1,1 @@
+{"image": "310-936.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 202.07, "y": 298.61, "angle_deg": 184.43034466215227, "confidence": 0.9}, "source": "derived", "needs_review": false, "note": "high-fill solid cyan disc; cand 1 is larger hollow waypoint", "source_image": "936.png", "rotation_deg": 310.43034466215227, "split": "train"}

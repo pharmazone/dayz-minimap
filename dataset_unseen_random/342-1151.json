@@ -1,0 +1,1 @@
+{"image": "342-1151.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 302.41, "y": 216.89, "angle_deg": 199.09905399544334, "confidence": 0.85}, "source": "derived", "needs_review": false, "note": "solid cyan disc; cand1 nearby hollow waypoint", "source_image": "1151.png", "rotation_deg": 342.09905399544334, "split": "train"}

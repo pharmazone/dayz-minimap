@@ -1,0 +1,1 @@
+{"image": "333-1361.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 170.72, "y": 172.76, "angle_deg": 32.89964188243022, "confidence": 0.82}, "source": "derived", "needs_review": false, "note": "solid cyan disc; cand1 is elongated waypoint with tail", "source_image": "1361.png", "rotation_deg": 332.8996418824302, "split": "train"}

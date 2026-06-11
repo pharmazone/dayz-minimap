@@ -1,0 +1,1 @@
+{"image": "55-1336.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 350.94, "y": 338.37, "angle_deg": 275.93471294096724, "confidence": 0.7}, "source": "derived", "needs_review": false, "note": "two adjacent cyan discs; picked brightest/highest-sat solid disc", "source_image": "1336.png", "rotation_deg": 54.93471294096725, "split": "train"}

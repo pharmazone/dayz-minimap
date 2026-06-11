@@ -1,0 +1,1 @@
+{"image": "251-118.png", "width": 467, "height": 467, "marker_px": 14.5, "player": {"present": true, "x": 297.51, "y": 9.88, "angle_deg": 207.58900202088375, "confidence": 0.75}, "source": "derived", "needs_review": false, "note": "two solid discs; picked highest-fill brightest cand0", "source_image": "118.png", "rotation_deg": 250.58900202088378, "split": "train"}
