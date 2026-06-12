@@ -56,17 +56,29 @@ Picked by validation position error (best / median / worst). Each panel shows th
 with the detection boxed, a zoomed crop of the marker, and predicted-vs-label numbers
 (position, angle, confidence).
 
-| best | second best |
-|---|---|
-| ![best](results/dataset/270-795d7d34-2357-4c1e-ab1d-41dcde053529_2481_result.png) | ![best2](results/dataset/f497db90-42b3-4540-bb82-48322fc14d4c_1149_result.png) |
+**Best**
 
-| median | median |
-|---|---|
-| ![median](results/dataset/180-f497db90-42b3-4540-bb82-48322fc14d4c_855_result.png) | ![median2](results/dataset/49f04baa-83a1-4f0c-ab05-7cd6e9ad2a30_1229_result.png) |
+![best](results/dataset/270-795d7d34-2357-4c1e-ab1d-41dcde053529_2481_result.png)
 
-| second worst | worst |
-|---|---|
-| ![worst2](results/dataset/270-49f04baa-83a1-4f0c-ab05-7cd6e9ad2a30_1138_result.png) | ![worst](results/dataset/2003_result.png) |
+**Second best**
+
+![best2](results/dataset/f497db90-42b3-4540-bb82-48322fc14d4c_1149_result.png)
+
+**Median**
+
+![median](results/dataset/180-f497db90-42b3-4540-bb82-48322fc14d4c_855_result.png)
+
+**Median**
+
+![median2](results/dataset/49f04baa-83a1-4f0c-ab05-7cd6e9ad2a30_1229_result.png)
+
+**Second worst**
+
+![worst2](results/dataset/270-49f04baa-83a1-4f0c-ab05-7cd6e9ad2a30_1138_result.png)
+
+**Worst**
+
+![worst](results/dataset/2003_result.png)
 
 The worst case (19.5 px, conf 0.42) is the residual failure mode: a cyan trail/route stripe
 mistaken for the marker — under 1% of validation images.
