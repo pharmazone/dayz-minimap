@@ -13,14 +13,32 @@ no PyTorch at inference time.
 ## Results
 
 Measured with the deployed model (`training/runs/heatmap_focal40`) on the session-grouped
-validation split (~750 images never trained on) and on generated *unseen* sets — copies of
-source images rotated by arbitrary angles the model never saw during training:
+validation split (~750 images never trained on) and on the generated test sets described in
+[Datasets](#datasets):
 
-| dataset | median position err | p95 position err | median angle err | precision / recall |
-|---|---|---|---|---|
-| validation split (n=752) | **1.46 px** | 3.36 px | **3.07°** | 0.995 / 1.000 |
-| unseen, random rotations, val-origin (n=166) | 1.54 px | 3.32 px | 3.45° | 1.000 / 1.000 |
-| unseen, fixed 45° (n=33) | 1.66 px | 3.56 px | 3.22° | 1.000 / 1.000 |
+| dataset | n | median position err | p95 position err | median angle err | precision / recall |
+|---|---|---|---|---|---|
+| validation split | 752 | **1.46 px** | 3.36 px | **3.07°** | 0.995 / 1.000 |
+| `dataset_unseen` (fixed 45°) | 33 | 1.66 px | 3.56 px | 3.22° | 1.000 / 1.000 |
+| `dataset_unseen_random`, val-origin | 166 | 1.54 px | 3.32 px | 3.45° | 1.000 / 1.000 |
+| `dataset_unseen_random`, train-origin | 963 | 1.52 px | 3.42 px | 3.16° | 1.000 / 1.000 |
+
+Val-origin and train-origin scores on the random-rotation set are statistically identical —
+the model is genuinely rotation-invariant rather than leaning on memorized map content.
+
+`dataset_hard_negatives` (323 player-absent images, all containing cyan decoys) is the
+adversarial stress test: the images were *selected* because they provoke a response from
+this model, so its numbers describe worst-case decoy pressure, not expected accuracy:
+
+| metric | value |
+|---|---|
+| false-positive rate at the deployed threshold (0.048) | 66.9% (216/323) |
+| median / max peak confidence on decoys | 0.26 / 0.91 |
+
+For comparison, on the 12 *unmined* val-split absent images the model false-fires on one
+ambiguous scene (a solid cyan disc the labeler judged to be a waypoint) and its three
+rotated copies — see the precision column above. The hard-negative set exists as extra
+training material (`--extra-data`), not as a benchmark.
 
 ### Error distributions
 
@@ -119,12 +137,51 @@ uv run python tools/review_server.py      # HITL label review     -> http://127.
 uv run python tools/make_unseen_set.py --angle random --splits all --n 0 --out dataset_unseen_random
 ```
 
+## Datasets
+
+Every image carries a JSON sidecar with the same schema:
+`{"image", "width", "height", "marker_px", "player": {present, x, y, angle_deg, confidence},
+"source", ...}` — `angle_deg` is a compass bearing (0° = North, clockwise). Generated
+sidecars additionally record `source_image`, the exact float `rotation_deg`, and which side
+of the canonical split the source came from.
+
+| | | | | |
+|---|---|---|---|---|
+| ![dataset](docs/img/sample_dataset.png) | ![rot90](docs/img/sample_dataset_rot90.png) | ![unseen45](docs/img/sample_unseen45.png) | ![random](docs/img/sample_unseen_random.png) | ![hardneg](docs/img/sample_hard_negative.png) |
+| `dataset/` original | `dataset/` 90° copy | `dataset_unseen` 45° | `dataset_unseen_random` | `dataset_hard_negatives` |
+
+- **`dataset/`** (5,092 pairs, 88 player-absent) — the training corpus. Real minimap
+  screenshots from ~320 gameplay recording sessions. Labeled by a vision-agent pipeline
+  (`tools/make_overlay.py` renders numbered candidate overlays with a generous cyan filter;
+  agents pick the player by index) and then **human-verified** one by one in the HITL
+  review app (`tools/review_server.py`) — every sidecar is `source="human"`. Each original
+  has three 90/180/270° rotated copies (`tools/rotate_augment.py`) with recalculated
+  labels; the train/val split groups by recording session (rotations included) so
+  near-duplicate frames never leak across the split.
+- **`dataset_unseen`** (33 pairs) — first generalization probe: val-split originals rotated
+  **45° clockwise** by `tools/make_unseen_set.py`. The canvas stays the same size; corner
+  wedges left empty by the rotation are backfilled with the original image's own corner
+  pixels, so there are no black borders to cue on. Labels are transformed through the
+  rotation matrix; samples are skipped when the marker would leave the covered area or a
+  backfilled corner would re-import a second marker.
+- **`dataset_unseen_random`** (1,129 pairs) — the main generalization benchmark: **every**
+  original rotated by a per-image random angle from 5–355°, rejecting anything within 5° of
+  a multiple of 90 (those rotations exist in training). Built with
+  `tools/make_unseen_set.py --angle random --splits all --n 0 --seed 7`. Sidecars are
+  tagged `split: train|val` by source origin so content-unseen (val-origin) and
+  geometry-only-unseen (train-origin) performance can be reported separately.
+- **`dataset_hard_negatives`** (323 pairs, all player-absent) — adversarially mined
+  training material: the 19 *train-split* absent originals rotated through 16 random angles
+  each (`--absent-only --copies 16`), scored by the deployed model, keeping the copies that
+  provoke a peak (conf ≥ 0.02) plus the unrotated originals (`hn0-` prefix). Val-split
+  absent images are deliberately excluded so they remain an unbiased precision yardstick.
+  Consumed by `training/train.py --extra-data dataset_hard_negatives`, which appends them
+  to the train side only.
+
 ## How it works
 
-- **Data**: `dataset/` — ~5k human-verified screenshots with sidecar labels
-  (`player: {present, x, y, angle_deg}`, bearing convention 0°=N, clockwise), including
-  90/180/270° rotated copies. Train/val split is grouped by recording session so
-  near-duplicate frames never leak across the split.
+- **Data**: see [Datasets](#datasets); training uses `dataset/` (optionally plus
+  `--extra-data` sets), evaluation uses the session-grouped val split and the unseen sets.
 - **Model**: encoder-decoder FCN, 448×448 input → 112×112 output: heatmap logits (player
   center) + sin/cos channels (facing). Penalty-reduced focal loss for the heatmap; the
   sin/cos L1 is normalized by positive count (CenterNet convention) so neither head starves.
