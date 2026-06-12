@@ -150,6 +150,23 @@ uv run python tools/review_server.py      # HITL label review     -> http://127.
 uv run python tools/make_unseen_set.py --angle random --splits all --n 0 --out dataset_unseen_random
 ```
 
+### Upload-and-detect UI (`tools/verify_server.py`)
+
+Drop any minimap screenshot — it runs the deployed ONNX model through the real runtime path
+(`detect_player_nn` / `cv2.dnn`) and draws the detection with confidence, bearing, and
+latency. Abstentions show a red badge.
+
+![upload-and-detect UI](docs/img/verify_ui.png)
+
+### HITL review app (`tools/review_server.py`)
+
+Human verification of labels over `dataset/`: a queue sorted by detector uncertainty
+(abstentions first), the minimap with the marker overlay (click the hero's center, drag to
+set facing), a linked strip of the image's rotated copies, and approve / drop / postpone
+actions that write the sidecars.
+
+![HITL review app](docs/img/review_ui.png)
+
 ## Datasets
 
 Every image carries a JSON sidecar with the same schema:
