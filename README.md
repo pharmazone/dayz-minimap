@@ -52,20 +52,21 @@ is unaffected in those cases.
 
 ### Examples
 
-Cyan circle + amber arrow = prediction; green cross = human label. Header shows position /
-angle error and confidence.
+Picked by validation position error (best / median / worst). Each panel shows the minimap
+with the detection boxed, a zoomed crop of the marker, and predicted-vs-label numbers
+(position, angle, confidence).
 
 | best | second best |
 |---|---|
-| ![best](docs/img/result_best.png) | ![best2](docs/img/result_best2.png) |
+| ![best](results/dataset/270-795d7d34-2357-4c1e-ab1d-41dcde053529_2481_result.png) | ![best2](results/dataset/f497db90-42b3-4540-bb82-48322fc14d4c_1149_result.png) |
 
 | median | median |
 |---|---|
-| ![median](docs/img/result_median.png) | ![median2](docs/img/result_median2.png) |
+| ![median](results/dataset/180-f497db90-42b3-4540-bb82-48322fc14d4c_855_result.png) | ![median2](results/dataset/49f04baa-83a1-4f0c-ab05-7cd6e9ad2a30_1229_result.png) |
 
 | second worst | worst |
 |---|---|
-| ![worst2](docs/img/result_worst2.png) | ![worst](docs/img/result_worst.png) |
+| ![worst2](results/dataset/270-49f04baa-83a1-4f0c-ab05-7cd6e9ad2a30_1138_result.png) | ![worst](results/dataset/2003_result.png) |
 
 The worst case (19.5 px, conf 0.42) is the residual failure mode: a cyan trail/route stripe
 mistaken for the marker — under 1% of validation images.
