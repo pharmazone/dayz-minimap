@@ -15,7 +15,7 @@ import cv2
 from dayz_minimap.detector import detect_player, expected_marker_px
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "training_set"                    # the live dataset: originals + rotated copies
+SRC = ROOT / "dataset"                         # the live dataset: originals + rotated copies
 DROPPED = SRC / "dropped"
 POSTPONED = ROOT / "sources_postponed"         # postponed images live here, outside the dataset
 ROTATED = SRC                                  # augmented copies <rot>-<stem>.png/.json live beside originals
