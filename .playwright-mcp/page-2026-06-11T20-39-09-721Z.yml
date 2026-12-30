@@ -1,0 +1,10 @@
+- generic [ref=e2]:
+  - heading "DayZ player detection verify" [level=1] [ref=e3]
+  - generic [ref=e4] [cursor=pointer]: Drop a minimap screenshot here or click to choose a file
+  - generic [ref=e5]:
+    - generic [ref=e7]: player detected
+    - generic [ref=e8]: conf0.808
+    - generic [ref=e9]: bearing172°
+    - generic [ref=e10]: x,y209, 309
+    - generic [ref=e11]: latency44 ms
+  - generic [ref=e6]: Cyan circle = predicted player position · amber arrow = facing. Canvas is the image's native resolution, scaled to fit.

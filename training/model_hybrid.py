@@ -55,8 +55,13 @@ def find_proposals(image_bgr: np.ndarray, expected_px: float) -> list[tuple[floa
             y0 = int(stats[i, cv2.CC_STAT_TOP])
             sub = (labels[y0:y0 + bh, x0:x0 + bw] == i).astype(np.uint8)
             dt = cv2.distanceTransform(sub, cv2.DIST_L2, 3)
-            py, px = np.unravel_index(int(dt.argmax()), dt.shape)
-            props.append((float(x0 + px), float(y0 + py)))
+            yy, xx = np.ogrid[:bh, :bw]
+            for _ in range(5):  # up to 5 fat lobes per blob, NMS-spaced
+                py, px = np.unravel_index(int(dt.argmax()), dt.shape)
+                if dt[py, px] < 0.2 * expected_px:
+                    break
+                props.append((float(x0 + px), float(y0 + py)))
+                dt[(yy - py) ** 2 + (xx - px) ** 2 <= expected_px ** 2] = 0
     return props
 
 

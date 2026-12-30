@@ -1,0 +1,9 @@
+- generic [ref=e2]:
+  - heading "Queue" [level=2] [ref=e4]
+  - generic [ref=e5]:
+    - heading "Image & detection" [level=2] [ref=e6]
+    - generic [ref=e8]: Select an image from the queue.
+    - generic [ref=e11]: Click the hero's center, then drag outward to set facing. Click again to move it.
+  - generic [ref=e12]:
+    - heading "Approval" [level=2] [ref=e14]
+    - generic [ref=e16]: No image loaded.
